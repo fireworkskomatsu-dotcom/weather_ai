@@ -63,7 +63,7 @@ def build_report(history_path: Path = HISTORY, now: str | None = None) -> dict[s
               "paper_account_available": bool(account), "stress_limit_passed": stress_result["status"] == "PASS",
               "real_money_disconnected": control.get("real_money") is False}
     target_date = str(control.get("target_date") or max((r[1] for r in rows if len(r) > 1 and r[0] == "PROSPECTIVE_V3"), default=""))
-    return {"schema_version": 1, "generated_at": now or datetime.now().astimezone().isoformat(timespec="seconds"),
+    return {"schema_version": 2, "generated_at": now or datetime.now().astimezone().isoformat(timespec="seconds"),
             "scope": "INSTITUTIONAL_GUARD_PAPER_ONLY", "official_eligible": False, "real_money": False,
             "target_date": target_date, "status": "PASS" if all(checks.values()) else "BLOCK",
             "checks": checks, "stress": stress_result, "history_rows": len(rows),
@@ -72,7 +72,11 @@ def build_report(history_path: Path = HISTORY, now: str | None = None) -> dict[s
 
 def append_public(report: dict[str, Any], path: Path = HISTORY) -> bool:
     rows, _ = rows_and_bytes(path)
-    if not report["target_date"] or any(len(r) > 1 and r[0] == "GUARD_V1" and r[1] == report["target_date"] for r in rows):
+    if not report["target_date"] or any(
+        len(r) >= 4 and r[0] == "GUARD_V1" and r[1] == report["target_date"]
+        and (decode_payload(r[3]) or {}).get("schema_version") == report["schema_version"]
+        for r in rows
+    ):
         return False
     with path.open("a", encoding="utf-8", newline="") as handle:
         csv.writer(handle, lineterminator="\n").writerow(["GUARD_V1", report["target_date"], report["generated_at"], encode_payload(report)])

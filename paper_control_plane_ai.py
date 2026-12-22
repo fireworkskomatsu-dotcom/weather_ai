@@ -10,6 +10,7 @@ import statistics
 from datetime import datetime
 from pathlib import Path
 from typing import Any
+from split_1321 import RATIO, SPLIT_DATE, session_price
 
 
 BASE = Path(__file__).resolve().parent
@@ -86,6 +87,8 @@ def price_rows(path: Path) -> tuple[list[dict[str, Any]], list[str]]:
                 anomalies.append("DUPLICATE_TARGET_DATE")
                 continue
             seen_dates.add(date)
+            for key in ("O", "H", "L", "C"):
+                values[key] = session_price(date, values[key])
             if values["H"] < max(values["O"], values["C"]) or values["L"] > min(values["O"], values["C"]):
                 anomalies.append("OHLC_INVARIANT_FAILED")
             if values["C"] <= 0 or values["O"] <= 0:
@@ -212,23 +215,25 @@ def fill_pending(account: dict[str, Any], row: dict[str, Any]) -> dict[str, Any]
     side = order["side"]
     raw_price = float(row["O"])
     impact = (SLIPPAGE_PCT + SPREAD_PCT / 2) / 100
-    fill_price = round_tick(raw_price * (1 + impact if side == "BUY" else 1 - impact))
-    fee = round(fill_price * FEE_PCT / 100, 2)
+    tick = TICK_SIZE if row["date"] < SPLIT_DATE else TICK_SIZE / RATIO
+    fill_price = round(raw_price * (1 + impact if side == "BUY" else 1 - impact) / tick) * tick
+    qty = (1 if row["date"] < SPLIT_DATE else RATIO) if side == "BUY" else account["position"]
+    fee = round(fill_price * qty * FEE_PCT / 100, 2)
     pnl = None
     if side == "BUY":
-        cost = fill_price + fee
+        cost = fill_price * qty + fee
         if account["position"] != 0 or account["cash"] < cost:
             account["pending_order"] = None
             return {"status": "REJECTED", "reason": "POSITION_OR_CASH_CHANGED", "side": side}
         account["cash"] -= cost
-        account["position"] = 1
-        account["entry_price"] = fill_price
+        account["position"] = qty
+        account["entry_price"] = (cost / qty)
     else:
         if account["position"] <= 0:
             account["pending_order"] = None
             return {"status": "REJECTED", "reason": "NO_POSITION", "side": side}
-        pnl = fill_price - float(account["entry_price"]) - fee
-        account["cash"] += fill_price - fee
+        pnl = (fill_price - float(account["entry_price"])) * qty - fee
+        account["cash"] += fill_price * qty - fee
         account["position"] = 0
         account["entry_price"] = None
         account["realized_pnl"] += pnl
@@ -262,7 +267,7 @@ def pretrade_checks(account: dict[str, Any], signal: dict[str, Any], anomalies: 
         "symbol_exact": signal.get("close") is not None,
         "fresh_data": signal.get("data_status") == "FRESH",
         "valid_side": side in {"BUY", "SELL"},
-        "max_position_one": account["position"] <= MAX_POSITION,
+        "max_position_one": account["position"] <= MAX_POSITION * (RATIO if signal["date"] >= SPLIT_DATE else 1),
         "cash_sufficient": side != "BUY" or account["cash"] >= projected_cost,
         "no_pending_order": account.get("pending_order") is None,
         "data_quality_ok": not any(item in anomalies for item in ("PRICE_FILE_MISSING", "INVALID_OHLC", "NON_POSITIVE_PRICE", "OHLC_INVARIANT_FAILED")),
@@ -277,7 +282,9 @@ def benchmark(rows: list[dict[str, Any]], start_date: str, account: dict[str, An
     eligible = [row for row in rows if row["date"] >= start_date]
     if len(eligible) < 2:
         return {"status": "ACCUMULATING", "samples": len(eligible)}
-    buy_hold = (eligible[-1]["C"] / eligible[0]["C"] - 1) * 100
+    def adjusted(row):
+        return row["C"] / RATIO if row["date"] < SPLIT_DATE else row["C"]
+    buy_hold = (adjusted(eligible[-1]) / adjusted(eligible[0]) - 1) * 100
     paper = (account["equity"] / INITIAL_CASH - 1) * 100
     return {
         "status": "MEASURED",
@@ -298,7 +305,8 @@ def process(
     prices, anomalies = price_rows(prices_path)
     history = read_history(history_path)
     forwards = forward_rows(history)
-    controls = latest_controls(history)
+    controls = {date: report for date, report in latest_controls(history).items()
+                if report.get("schema_version") == 3}
     account = restore_account(controls)
     price_by_date = {row["date"]: row for row in prices}
     challenger = load_json(challenger_path, {})
@@ -307,9 +315,14 @@ def process(
 
     for signal in forwards:
         target_date = signal["date"]
-        if target_date in controls or target_date not in price_by_date:
+        if target_date in controls or target_date <= (account["last_processed_date"] or "") or target_date not in price_by_date or signal["data_status"] != "FRESH":
             continue
         row = price_by_date[target_date]
+        previous_date = account["last_processed_date"]
+        if previous_date and previous_date < SPLIT_DATE <= target_date and account["position"]:
+            account["position"] *= RATIO
+            account["entry_price"] /= RATIO
+        signal = {**signal, "close": row["C"] * (RATIO if target_date >= SPLIT_DATE else 1)}
         account["day_start_equity"] = account["equity"]
         fill = fill_pending(account, row)
         account["last_close"] = row["C"]
@@ -321,7 +334,7 @@ def process(
             account["pending_order"] = {
                 "order_id": f"PAPER-{signal['run_id']}",
                 "side": pretrade["side"],
-                "qty": 1,
+                "qty": RATIO if target_date >= SPLIT_DATE else 1,
                 "type": "NEXT_SESSION_MARKET_SIMULATION",
                 "created_for_date": target_date,
             }
@@ -335,7 +348,7 @@ def process(
         if not pretrade["passed"] and pretrade["side"]:
             alerts.append({"level": "INFO", "code": "ORDER_PROTECTED", "message": "注文前検査で仮想注文を保護しました"})
         report = {
-            "schema_version": 2,
+            "schema_version": 3,
             "generated_at": now or datetime.now().astimezone().isoformat(timespec="seconds"),
             "scope": "FREE_PAPER_SIMULATION_ONLY",
             "official_eligible": False,
@@ -372,7 +385,7 @@ def process(
             "pretrade": pretrade,
             "paper_account": {key: (round(value, 2) if isinstance(value, float) else value) for key, value in account.items()},
             "regime": market_regime([item for item in prices if item["date"] <= target_date]),
-            "benchmark": benchmark(prices, first_date, account),
+            "benchmark": benchmark([item for item in prices if item["date"] <= target_date], first_date, account),
             "strategy_governance": strategy_governance(challenger),
             "data_quality": {"status": "PASS" if not anomalies else "WARN", "anomalies": anomalies, "rows": len(prices), "latest_date": prices[-1]["date"] if prices else None},
             "reconciliation": {

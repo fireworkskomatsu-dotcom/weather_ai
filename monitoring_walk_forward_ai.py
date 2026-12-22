@@ -112,6 +112,12 @@ def evaluate(
     data = data.copy()
     data["Code"] = data["Code"].astype(str)
     data["Date"] = data["Date"].astype(str)
+    from split_1321 import comparable_price
+    mask = data["Code"] == TARGET_CODE
+    data.loc[mask, "C"] = [
+        comparable_price(date, price)
+        for date, price in data.loc[mask, ["Date", "C"]].itertuples(index=False, name=None)
+    ]
     target = data[data["Code"] == TARGET_CODE].sort_values("Date")
     if end_date is not None:
         target = target[target["Date"] <= end_date]

@@ -29,7 +29,8 @@ def forward_summary(rows: list[dict[str, Any]]) -> dict[str, Any]:
     # one-sided 5% family-wise critical value for ten simultaneous tests.
     lower = mean - 2.576 * statistics.stdev(values) / math.sqrt(count) if count >= 2 else None
     compounded = 1.0
-    for value in values: compounded *= 1 + value / 100
+    for row in rows:
+        compounded *= 1 + row["net_pct"] / 100
     return {"calendar_samples": len(rows), "directional_samples": count,
             "accuracy_pct": round(sum(row["correct"] for row in directional) / count * 100, 4) if count else None,
             "average_net_pct": round(mean, 6) if mean is not None else None,
@@ -64,7 +65,7 @@ def build_report(data: pd.DataFrame) -> dict[str, Any]:
               "champion_compounded_positive": (score.get("compounded_net_pct") or 0) > 0,
               "champion_beats_buy_and_hold": buy_hold is not None and (score.get("compounded_net_pct") or 0) > buy_hold,
               "stable_in_four_of_five_blocks": (stable.get("positive_blocks") or 0) >= MIN_POSITIVE_BLOCKS}
-    return {"schema_version": 1, "generated_at": datetime.now().astimezone().isoformat(timespec="seconds"),
+    return {"schema_version": 2, "generated_at": datetime.now().astimezone().isoformat(timespec="seconds"),
             "scope": "PROSPECTIVE_STRATEGY_LEAGUE_ONLY", "official_eligible": False, "real_money": False,
             "status": "FORWARD_PASS" if all(checks.values()) else "ACCUMULATING",
             "registered_at": REGISTRATION_DATE, "evaluation_start": EVALUATION_START,
@@ -78,7 +79,12 @@ def build_report(data: pd.DataFrame) -> dict[str, Any]:
 def append_public(report: dict[str, Any], history_path: Path) -> bool:
     rows = list(csv.reader(history_path.open(encoding="utf-8", newline=""))) if history_path.exists() else []
     target_date = max((r[16] for r in rows if len(r) >= 19 and r[0] == "FORWARD_V1"), default="")
-    if not target_date or any(len(r) >= 2 and r[0] == "PROSPECTIVE_V3" and r[1] == target_date for r in rows): return False
+    if not target_date or any(
+        len(r) >= 4 and r[0] == "PROSPECTIVE_V3" and r[1] == target_date
+        and (research.decode(r[3]) or {}).get("schema_version") == report["schema_version"]
+        for r in rows
+    ):
+        return False
     with history_path.open("a", encoding="utf-8", newline="") as handle:
         csv.writer(handle, lineterminator="\n").writerow(["PROSPECTIVE_V3", target_date, report["generated_at"], research.encode(report)])
     return True
