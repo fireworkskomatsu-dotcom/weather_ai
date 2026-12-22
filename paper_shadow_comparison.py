@@ -10,7 +10,7 @@ from split_1321 import comparable_price
 START_DATE = "2026-12-23"
 POLICIES = ("current", "two_long_sessions", "recovery_above_ma20")
 ROW_TYPE = "PAPER_SHADOW_V1"
-SCHEMA_VERSION = 5
+SCHEMA_VERSION = 6
 FIXED_EXPOSURE = 0.15
 REFERENCE_ALLOCATIONS = (0.0, 0.05, 0.10, FIXED_EXPOSURE, 0.25, 1.0)
 
@@ -77,17 +77,39 @@ def monitoring_coverage(prices, forwards, start, end):
     }
 
 
+def missing_target_bars(prices_path, target_dates, start, end):
+    """Use the domestic TOPIX ETF as a cross-check for missing 1321 bars."""
+    if not end:
+        return []
+    with prices_path.open(encoding="utf-8", newline="") as stream:
+        reference_dates = {
+            row["Date"] for row in csv.DictReader(stream)
+            if row["Code"] in {"1306", "13060"} and start <= row["Date"] <= end
+        }
+    return sorted(reference_dates - target_dates)
+
+
 def run(prices_path=paper.PRICES, history_path=paper.HISTORY, start=START_DATE):
     history = paper.read_history(history_path)
     forwards = [row for row in history if len(row) >= 19 and row[0] == "FORWARD_V1"
                 and row[13] == "FRESH" and row[15] == paper.SYMBOL and row[16] >= start]
     last_date = max((row[16] for row in forwards), default="")
-    if any(len(row) >= 5 and row[:3] == [ROW_TYPE, start, last_date]
-           and (paper.decode_payload(row[4]) or {}).get("schema_version") == SCHEMA_VERSION
-           for row in history):
-        return None
     prices, _ = paper.price_rows(prices_path)
     coverage = monitoring_coverage(prices, forwards, start, last_date)
+    coverage["missing_target_bar_dates"] = missing_target_bars(
+        prices_path, {row["date"] for row in prices}, start, last_date
+    ) if prices_path.exists() else []
+    blocked = bool(coverage["missing_target_bar_dates"] or coverage["signal_dates_without_price"])
+    status = "INPUT_BLOCKED" if blocked else "ACCUMULATING" if forwards else "WAITING_FOR_NEW_DATA"
+    previous = next((
+        paper.decode_payload(row[4]) or {}
+        for row in reversed(history)
+        if len(row) >= 5 and row[:3] == [ROW_TYPE, start, last_date]
+    ), {})
+    if (previous.get("schema_version") == SCHEMA_VERSION
+            and previous.get("status") == status
+            and previous.get("monitoring_coverage") == coverage):
+        return None
     forwards = [row for row in forwards if row[18] in {"LONG", "SHORT", "SKIP"}]
     closes = []
     above_average = {}
@@ -99,7 +121,7 @@ def run(prices_path=paper.PRICES, history_path=paper.HISTORY, start=START_DATE):
         above_average[row["date"]] = len(closes) >= 20 and close > sum(closes[-20:]) / 20
 
     results = {}
-    for policy in POLICIES if forwards else ():
+    for policy in POLICIES if forwards and not blocked else ():
         long_streak = 0
 
         def entry_filter(account, signal):
@@ -153,7 +175,7 @@ def run(prices_path=paper.PRICES, history_path=paper.HISTORY, start=START_DATE):
     report = {
         "schema_version": SCHEMA_VERSION,
         "start_date": start, "as_of": last_date or None, "real_money": False,
-        "status": "ACCUMULATING" if results else "WAITING_FOR_NEW_DATA",
+        "status": status if results or blocked else "WAITING_FOR_NEW_DATA",
         "monitoring_days": len({row[16] for row in forwards}),
         "policies": list(POLICIES), "results": results,
         "monitoring_coverage": coverage,
