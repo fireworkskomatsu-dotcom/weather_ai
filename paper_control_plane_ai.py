@@ -258,7 +258,7 @@ def fill_pending(account: dict[str, Any], row: dict[str, Any]) -> dict[str, Any]
 
 
 def pretrade_checks(account: dict[str, Any], signal: dict[str, Any], anomalies: list[str]) -> dict[str, Any]:
-    side = "BUY" if signal["direction"] == "LONG" and account["position"] == 0 else "SELL" if signal["direction"] != "LONG" and account["position"] > 0 else None
+    side = "BUY" if signal["direction"] == "LONG" and account["position"] == 0 else "SELL" if signal["direction"] not in {"LONG", "NO_SIGNAL"} and account["position"] > 0 else None
     projected_cost = (signal["close"] or 0) * (1 + (SLIPPAGE_PCT + SPREAD_PCT / 2 + FEE_PCT) / 100)
     day_start = float(account.get("day_start_equity") or account["equity"])
     daily_loss_pct = max(0.0, (day_start - account["equity"]) / day_start * 100) if day_start > 0 else 100.0
@@ -306,18 +306,21 @@ def process(
     history = read_history(history_path)
     forwards = forward_rows(history)
     controls = {date: report for date, report in latest_controls(history).items()
-                if report.get("schema_version") == 3}
+                if report.get("schema_version") == 4}
     account = restore_account(controls)
-    price_by_date = {row["date"]: row for row in prices}
+    signals = {signal["date"]: signal for signal in forwards if signal["data_status"] == "FRESH"}
     challenger = load_json(challenger_path, {})
     generated: list[dict[str, Any]] = []
-    first_date = forwards[0]["date"] if forwards else (prices[-1]["date"] if prices else "")
+    first_date = min(signals, default="")
+    last_date = max(signals, default="")
 
-    for signal in forwards:
-        target_date = signal["date"]
-        if target_date in controls or target_date <= (account["last_processed_date"] or "") or target_date not in price_by_date or signal["data_status"] != "FRESH":
+    for row in prices:
+        target_date = row["date"]
+        if not first_date <= target_date <= last_date or target_date <= (account["last_processed_date"] or ""):
             continue
-        row = price_by_date[target_date]
+        signal = signals.get(target_date, {
+            "date": target_date, "direction": "NO_SIGNAL", "data_status": "FRESH",
+        })
         previous_date = account["last_processed_date"]
         if previous_date and previous_date < SPLIT_DATE <= target_date and account["position"]:
             account["position"] *= RATIO
@@ -348,7 +351,7 @@ def process(
         if not pretrade["passed"] and pretrade["side"]:
             alerts.append({"level": "INFO", "code": "ORDER_PROTECTED", "message": "注文前検査で仮想注文を保護しました"})
         report = {
-            "schema_version": 3,
+            "schema_version": 4,
             "generated_at": now or datetime.now().astimezone().isoformat(timespec="seconds"),
             "scope": "FREE_PAPER_SIMULATION_ONLY",
             "official_eligible": False,
