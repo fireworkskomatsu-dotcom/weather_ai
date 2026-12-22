@@ -41,16 +41,16 @@
   },
   {
     "name": "USDJPY",
-    "price": 161.54,
-    "change": -0.16,
+    "price": 161.52,
+    "change": -0.17,
     "ma25": "-",
     "ma200": "-",
     "rsi": "-"
   },
   {
     "name": "BTC",
-    "price": 44748.18,
-    "change": -0.05,
+    "price": 44717.23,
+    "change": -2.16,
     "ma25": "-",
     "ma200": "-",
     "rsi": "-"
