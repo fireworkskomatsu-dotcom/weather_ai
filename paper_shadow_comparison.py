@@ -10,6 +10,16 @@ from split_1321 import comparable_price
 START_DATE = "2026-12-23"
 POLICIES = ("current", "two_long_sessions", "recovery_above_ma20")
 ROW_TYPE = "PAPER_SHADOW_V1"
+SCHEMA_VERSION = 2
+
+
+def maximum_drawdown(values):
+    peak = values[0]
+    worst = 0.0
+    for value in values:
+        peak = max(peak, value)
+        worst = max(worst, (1 - value / peak) * 100)
+    return round(worst, 4)
 
 
 def run(prices_path=paper.PRICES, history_path=paper.HISTORY, start=START_DATE):
@@ -17,14 +27,18 @@ def run(prices_path=paper.PRICES, history_path=paper.HISTORY, start=START_DATE):
     forwards = [row for row in history if len(row) >= 19 and row[0] == "FORWARD_V1"
                 and row[13] == "FRESH" and row[15] == paper.SYMBOL and row[16] >= start]
     last_date = max((row[16] for row in forwards), default="")
-    if any(len(row) >= 3 and row[:3] == [ROW_TYPE, start, last_date] for row in history):
+    if any(len(row) >= 5 and row[:3] == [ROW_TYPE, start, last_date]
+           and (paper.decode_payload(row[4]) or {}).get("schema_version") == SCHEMA_VERSION
+           for row in history):
         return None
     prices, _ = paper.price_rows(prices_path)
     closes = []
     above_average = {}
+    close_by_date = {}
     for row in prices:
         close = comparable_price(row["date"], row["C"])
         closes.append(close)
+        close_by_date[row["date"]] = close
         above_average[row["date"]] = len(closes) >= 20 and close > sum(closes[-20:]) / 20
 
     results = {}
@@ -49,13 +63,30 @@ def run(prices_path=paper.PRICES, history_path=paper.HISTORY, start=START_DATE):
         if not reports:
             return None
         latest = reports[-1]
+        equity = [r["paper_account"]["equity"] for r in reports]
+        buy_hold = [close_by_date[r["target_date"]] for r in reports]
+        invested = sum(r["paper_account"]["position"] > 0 for r in reports)
         results[policy] = {
             "benchmark": latest["benchmark"],
             "closed_trades": latest["paper_account"]["closed_trades"],
             "maximum_loss_streak": max(r["paper_account"]["consecutive_losses"] for r in reports),
             "risk_status": latest["risk"]["status"],
+            "paper_max_drawdown_pct": maximum_drawdown([paper.INITIAL_CASH, *equity]),
+            "buy_hold_max_drawdown_pct": maximum_drawdown(buy_hold),
+            "sessions": len(reports),
+            "invested_sessions": invested,
+            "invested_session_pct": round(100 * invested / len(reports), 2),
         }
+    if results:
+        baseline = results["current"]["benchmark"].get("paper_strategy_pct")
+        for result in results.values():
+            performance = result["benchmark"].get("paper_strategy_pct")
+            result["excess_vs_current_pct"] = (
+                round(performance - baseline, 4)
+                if performance is not None and baseline is not None else None
+            )
     report = {
+        "schema_version": SCHEMA_VERSION,
         "start_date": start, "as_of": last_date or None, "real_money": False,
         "status": "ACCUMULATING" if results else "WAITING_FOR_NEW_DATA",
         "monitoring_days": len({row[16] for row in forwards}),
