@@ -301,6 +301,7 @@ def process(
     history_path: Path = HISTORY,
     challenger_path: Path = CHALLENGER,
     now: str | None = None,
+    entry_filter=None,
 ) -> list[dict[str, Any]]:
     prices, anomalies = price_rows(prices_path)
     history = read_history(history_path)
@@ -333,6 +334,10 @@ def process(
         account["peak_equity"] = max(account["peak_equity"], account["equity"])
         account["last_processed_date"] = target_date
         pretrade = pretrade_checks(account, signal, anomalies)
+        if entry_filter is not None:
+            allowed = entry_filter(account, signal)
+            if pretrade["side"] == "BUY" and not allowed:
+                pretrade["passed"] = False
         if pretrade["passed"]:
             account["pending_order"] = {
                 "order_id": f"PAPER-{signal['run_id']}",

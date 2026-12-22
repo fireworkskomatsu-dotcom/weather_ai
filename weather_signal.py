@@ -526,4 +526,10 @@ try:
 except Exception as error:
     print(f"INSTITUTIONAL_GUARD_PROTECTED: {type(error).__name__}: {error}")
 
+try:
+    from paper_shadow_comparison import run as run_paper_shadow
+    run_paper_shadow()
+except Exception as error:
+    print(f"PAPER_SHADOW_PROTECTED: {type(error).__name__}: {error}")
+
 print(text)
