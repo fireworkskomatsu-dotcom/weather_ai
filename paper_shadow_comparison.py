@@ -10,7 +10,8 @@ from split_1321 import comparable_price
 START_DATE = "2026-12-23"
 POLICIES = ("current", "two_long_sessions", "recovery_above_ma20")
 ROW_TYPE = "PAPER_SHADOW_V1"
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
+FIXED_EXPOSURE = 0.15
 
 
 def maximum_drawdown(values):
@@ -20,6 +21,16 @@ def maximum_drawdown(values):
         peak = max(peak, value)
         worst = max(worst, (1 - value / peak) * 100)
     return round(worst, 4)
+
+
+def fixed_allocation(prices):
+    """Allocate 15% to 1321 at inception, then hold shares and cash."""
+    wealth = [1 - FIXED_EXPOSURE + FIXED_EXPOSURE * price / prices[0] for price in prices]
+    return {
+        "initial_allocation_pct": FIXED_EXPOSURE * 100,
+        "return_pct": round((wealth[-1] - 1) * 100, 4) if len(prices) > 1 else None,
+        "max_drawdown_pct": maximum_drawdown(wealth),
+    }
 
 
 def run(prices_path=paper.PRICES, history_path=paper.HISTORY, start=START_DATE):
@@ -65,6 +76,8 @@ def run(prices_path=paper.PRICES, history_path=paper.HISTORY, start=START_DATE):
         latest = reports[-1]
         equity = [r["paper_account"]["equity"] for r in reports]
         buy_hold = [close_by_date[r["target_date"]] for r in reports]
+        allocation = fixed_allocation(buy_hold)
+        strategy_return = latest["benchmark"].get("paper_strategy_pct")
         invested = sum(r["paper_account"]["position"] > 0 for r in reports)
         results[policy] = {
             "benchmark": latest["benchmark"],
@@ -76,6 +89,11 @@ def run(prices_path=paper.PRICES, history_path=paper.HISTORY, start=START_DATE):
             "sessions": len(reports),
             "invested_sessions": invested,
             "invested_session_pct": round(100 * invested / len(reports), 2),
+            "fixed_allocation_benchmark": allocation,
+            "excess_vs_fixed_allocation_pct": (
+                round(strategy_return - allocation["return_pct"], 4)
+                if strategy_return is not None and allocation["return_pct"] is not None else None
+            ),
         }
     if results:
         baseline = results["current"]["benchmark"].get("paper_strategy_pct")
