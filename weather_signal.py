@@ -311,6 +311,8 @@ data_status = (
     else "FRESH"
 )
 
+print(f"MONITORING_INPUT target_date={target_data_as_of} status={data_status} checked_at={now}")
+
 if data_status != "FRESH":
     trade_judgement = "データ期限切れ・判断停止"
 
@@ -403,6 +405,7 @@ if (
     and target_data_as_of not in existing_target_dates
     and data_status == "FRESH"
 ):
+    print(f"MONITORING_DECISION recorded_for={target_data_as_of}")
     with history_path.open("a", encoding="utf-8", newline="") as handle:
         csv.writer(handle).writerow([
             "FORWARD_V1",
@@ -425,6 +428,9 @@ if (
             forward_payload["target_close"],
             forward_payload["monitoring_direction"],
         ])
+else:
+    reason = "ALREADY_RECORDED" if target_data_as_of in existing_target_dates or run_id in existing_run_ids else data_status
+    print(f"MONITORING_DECISION skipped_for={target_data_as_of} reason={reason}")
 
 # 過去の監視判断は、次の取引日が到来した後だけ追記評価する。
 with history_path.open("r", encoding="utf-8", newline="") as handle:
