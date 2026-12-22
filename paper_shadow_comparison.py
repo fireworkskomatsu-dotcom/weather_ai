@@ -10,7 +10,7 @@ from split_1321 import comparable_price
 START_DATE = "2026-12-23"
 POLICIES = ("current", "two_long_sessions", "recovery_above_ma20")
 ROW_TYPE = "PAPER_SHADOW_V1"
-SCHEMA_VERSION = 4
+SCHEMA_VERSION = 5
 FIXED_EXPOSURE = 0.15
 REFERENCE_ALLOCATIONS = (0.0, 0.05, 0.10, FIXED_EXPOSURE, 0.25, 1.0)
 
@@ -63,6 +63,20 @@ def compare_allocations(prices, equity):
     return comparisons
 
 
+def monitoring_coverage(prices, forwards, start, end):
+    """Measure coverage on available 1321 bars, not a presumed holiday calendar."""
+    sessions = {row["date"] for row in prices if start <= row["date"] <= end}
+    valid = {row[16] for row in forwards if row[18] in {"LONG", "SHORT", "SKIP"}}
+    missing = sorted(sessions - valid)
+    return {
+        "price_sessions": len(sessions),
+        "sessions_with_valid_signal": len(sessions & valid),
+        "missing_signal_dates": missing,
+        "signal_dates_without_price": sorted(valid - sessions),
+        "coverage_pct": round(100 * len(sessions & valid) / len(sessions), 2) if sessions else None,
+    }
+
+
 def run(prices_path=paper.PRICES, history_path=paper.HISTORY, start=START_DATE):
     history = paper.read_history(history_path)
     forwards = [row for row in history if len(row) >= 19 and row[0] == "FORWARD_V1"
@@ -73,6 +87,8 @@ def run(prices_path=paper.PRICES, history_path=paper.HISTORY, start=START_DATE):
            for row in history):
         return None
     prices, _ = paper.price_rows(prices_path)
+    coverage = monitoring_coverage(prices, forwards, start, last_date)
+    forwards = [row for row in forwards if row[18] in {"LONG", "SHORT", "SKIP"}]
     closes = []
     above_average = {}
     close_by_date = {}
@@ -140,6 +156,7 @@ def run(prices_path=paper.PRICES, history_path=paper.HISTORY, start=START_DATE):
         "status": "ACCUMULATING" if results else "WAITING_FOR_NEW_DATA",
         "monitoring_days": len({row[16] for row in forwards}),
         "policies": list(POLICIES), "results": results,
+        "monitoring_coverage": coverage,
     }
     with history_path.open("a", encoding="utf-8", newline="") as stream:
         csv.writer(stream, lineterminator="\n").writerow([
