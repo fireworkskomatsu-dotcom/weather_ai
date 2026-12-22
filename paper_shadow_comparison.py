@@ -10,8 +10,9 @@ from split_1321 import comparable_price
 START_DATE = "2026-12-23"
 POLICIES = ("current", "two_long_sessions", "recovery_above_ma20")
 ROW_TYPE = "PAPER_SHADOW_V1"
-SCHEMA_VERSION = 3
+SCHEMA_VERSION = 4
 FIXED_EXPOSURE = 0.15
+REFERENCE_ALLOCATIONS = (0.0, 0.05, 0.10, FIXED_EXPOSURE, 0.25, 1.0)
 
 
 def maximum_drawdown(values):
@@ -23,14 +24,43 @@ def maximum_drawdown(values):
     return round(worst, 4)
 
 
-def fixed_allocation(prices):
-    """Allocate 15% to 1321 at inception, then hold shares and cash."""
-    wealth = [1 - FIXED_EXPOSURE + FIXED_EXPOSURE * price / prices[0] for price in prices]
+def allocation_path(prices, allocation):
+    return [1 - allocation + allocation * price / prices[0] for price in prices]
+
+
+def fixed_allocation(prices, allocation=FIXED_EXPOSURE):
+    """Allocate once at inception, then hold shares and cash."""
+    wealth = allocation_path(prices, allocation)
     return {
-        "initial_allocation_pct": FIXED_EXPOSURE * 100,
+        "initial_allocation_pct": allocation * 100,
         "return_pct": round((wealth[-1] - 1) * 100, 4) if len(prices) > 1 else None,
         "max_drawdown_pct": maximum_drawdown(wealth),
     }
+
+
+def compare_allocations(prices, equity):
+    strategy_return = (equity[-1] / paper.INITIAL_CASH - 1) * 100
+    daily_returns = [after / before - 1 for before, after in zip(equity, equity[1:])]
+    comparisons = []
+    for allocation in REFERENCE_ALLOCATIONS:
+        reference = fixed_allocation(prices, allocation)
+        path = allocation_path(prices, allocation)
+        daily_excess = [
+            actual - (after / before - 1)
+            for actual, before, after in zip(daily_returns, path, path[1:])
+        ]
+        benchmark_return = reference["return_pct"]
+        comparisons.append({
+            **reference,
+            "excess_return_pp": (
+                round(strategy_return - benchmark_return, 4)
+                if benchmark_return is not None else None
+            ),
+            "comparable_intervals": len(daily_excess),
+            "outperformed_intervals": sum(value > 1e-10 for value in daily_excess),
+            "underperformed_intervals": sum(value < -1e-10 for value in daily_excess),
+        })
+    return comparisons
 
 
 def run(prices_path=paper.PRICES, history_path=paper.HISTORY, start=START_DATE):
@@ -90,6 +120,7 @@ def run(prices_path=paper.PRICES, history_path=paper.HISTORY, start=START_DATE):
             "invested_sessions": invested,
             "invested_session_pct": round(100 * invested / len(reports), 2),
             "fixed_allocation_benchmark": allocation,
+            "allocation_comparisons": compare_allocations(buy_hold, equity),
             "excess_vs_fixed_allocation_pct": (
                 round(strategy_return - allocation["return_pct"], 4)
                 if strategy_return is not None and allocation["return_pct"] is not None else None
