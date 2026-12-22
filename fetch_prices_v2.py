@@ -194,8 +194,18 @@ def atomic_save_csv(frame: pd.DataFrame, path: Path) -> None:
             temporary.unlink()
 
 
+def build_with_retry(builder=build_prices, pause=time.sleep):
+    """Retry a full snapshot when its freshness or quality validation fails."""
+    try:
+        return builder()
+    except RuntimeError as error:
+        print(f"PRICE_SNAPSHOT_RETRY: {error}", flush=True)
+        pause(30)
+        return builder()
+
+
 def main() -> None:
-    output = build_prices()
+    output = build_with_retry()
     atomic_save_csv(output, OUTPUT)
     latest = output.groupby("Code")["Date"].max().to_dict()
     print("prices saved")
