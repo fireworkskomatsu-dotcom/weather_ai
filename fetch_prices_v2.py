@@ -155,6 +155,10 @@ def build_prices(
         raise RuntimeError("価格データが0件です")
 
     output["Code"] = output["Code"].astype(str)
+    duplicates = output.duplicated(subset=["Code", "Date"], keep=False)
+    if duplicates.any():
+        keys = output.loc[duplicates, ["Code", "Date"]].drop_duplicates()
+        raise RuntimeError(f"重複する銘柄・取引日: {keys.head(10).to_dict('records')}")
     expected_codes = {code for _symbol, code, _name in SYMBOLS}
     actual_codes = set(output["Code"].unique())
     if actual_codes != expected_codes:

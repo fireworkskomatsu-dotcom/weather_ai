@@ -94,7 +94,20 @@ except RuntimeError as error:
     stale_blocked = "期限切れ価格データ" in str(error)
 
 
+def duplicate_download(symbol: str, **kwargs: object) -> pd.DataFrame:
+    frame = fake_download(symbol, **kwargs)
+    return pd.concat([frame, frame.iloc[[-1]]])
+
+
+duplicate_blocked = False
+try:
+    target.build_prices(duplicate_download, today=today)
+except RuntimeError as error:
+    duplicate_blocked = "重複する銘柄・取引日" in str(error)
+
+
 checks = {
+    "duplicate_prices_blocked": duplicate_blocked,
     "all_eight_symbols_present": fresh["Code"].nunique() == 8,
     "expected_schema": tuple(fresh.columns) == target.COLUMNS,
     "fresh_latest_date": fresh["Date"].max() == today.isoformat(),
