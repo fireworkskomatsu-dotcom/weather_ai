@@ -317,7 +317,7 @@ def process(
     history = read_history(history_path)
     forwards = forward_rows(history)
     controls = {date: report for date, report in latest_controls(history).items()
-                if report.get("schema_version") == 5}
+                if report.get("schema_version") == 6}
     account = restore_account(controls)
     signals = {signal["date"]: signal for signal in forwards if signal["data_status"] == "FRESH"}
     challenger = load_json(challenger_path, {})
@@ -381,7 +381,7 @@ def process(
         if not pretrade["passed"] and pretrade["side"]:
             alerts.append({"level": "INFO", "code": "ORDER_PROTECTED", "message": "注文前検査で仮想注文を保護しました"})
         report = {
-            "schema_version": 5,
+            "schema_version": 6,
             "generated_at": now or datetime.now().astimezone().isoformat(timespec="seconds"),
             "scope": "FREE_PAPER_SIMULATION_ONLY",
             "official_eligible": False,
