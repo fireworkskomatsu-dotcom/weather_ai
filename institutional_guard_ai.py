@@ -61,6 +61,19 @@ def stress(account: dict[str, Any]) -> dict[str, Any]:
             "limit_pct": MAX_STRESSED_DRAWDOWN_PCT,
             "status": "PASS" if worst <= MAX_STRESSED_DRAWDOWN_PCT else "BLOCK"}
 
+def account_consistent(account):
+    try:
+        cash, equity, close = (float(account[key]) for key in ("cash", "equity", "last_close"))
+        position = float(account["position"])
+        wins, losses, trades = (int(account[key]) for key in ("wins", "losses", "closed_trades"))
+        return (cash >= 0 and close > 0 and position >= 0 and position.is_integer()
+                and abs(cash + position * close - equity) < max(0.02, position * 0.005 + 0.02)
+                and wins >= 0 and losses >= 0 and wins + losses == trades
+                and 0 <= int(account["consecutive_losses"]) <= losses)
+    except (KeyError, TypeError, ValueError, OverflowError):
+        return False
+
+
 def build_report(history_path: Path = HISTORY, now: str | None = None) -> dict[str, Any]:
     rows, raw = rows_and_bytes(history_path)
     chain_ok, observed = previous_chain_valid(rows, raw)
@@ -70,9 +83,10 @@ def build_report(history_path: Path = HISTORY, now: str | None = None) -> dict[s
     known_bad_rows = sum(1 for row in rows if not row or not row[0])
     checks = {"append_only_chain_valid": chain_ok, "history_rows_parseable": known_bad_rows == 0,
               "paper_account_available": bool(account), "stress_limit_passed": stress_result["status"] == "PASS",
+              "paper_account_reconciled": account_consistent(account),
               "real_money_disconnected": control.get("real_money") is False}
     target_date = str(control.get("target_date") or max((r[1] for r in rows if len(r) > 1 and r[0] == "PROSPECTIVE_V3"), default=""))
-    return {"schema_version": 3, "generated_at": now or datetime.now().astimezone().isoformat(timespec="seconds"),
+    return {"schema_version": 4, "generated_at": now or datetime.now().astimezone().isoformat(timespec="seconds"),
             "scope": "INSTITUTIONAL_GUARD_PAPER_ONLY", "official_eligible": False, "real_money": False,
             "target_date": target_date, "status": "PASS" if all(checks.values()) else "BLOCK",
             "checks": checks, "stress": stress_result, "history_rows": len(rows),
