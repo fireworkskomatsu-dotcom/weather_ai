@@ -11,7 +11,7 @@ from split_1321 import comparable_price
 START_DATE = "2026-12-23"
 POLICIES = ("current", "two_long_sessions", "recovery_above_ma20")
 ROW_TYPE = "PAPER_SHADOW_V1"
-SCHEMA_VERSION = 9
+SCHEMA_VERSION = 10
 FIXED_EXPOSURE = 0.15
 REFERENCE_ALLOCATIONS = (0.0, 0.05, 0.10, FIXED_EXPOSURE, 0.25, 1.0)
 
@@ -97,6 +97,10 @@ def run(prices_path=paper.PRICES, history_path=paper.HISTORY, start=START_DATE):
     last_date = max((row[16] for row in forwards), default="")
     prices, anomalies = paper.price_rows(prices_path)
     coverage = monitoring_coverage(prices, forwards, start, last_date)
+    coverage["late_signal_dates"] = sorted({
+        row[16] for row in forwards
+        if row[2][:10] > row[16]
+    })
     coverage["missing_target_bar_dates"] = missing_target_bars(
         prices_path, {row["date"] for row in prices}, start, last_date
     ) if prices_path.exists() else []
