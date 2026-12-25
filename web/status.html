@@ -631,7 +631,10 @@
       const providerReady = provider && provider.status === "OK" && provider.provider !== "DISABLED";
       const strategyReady = challenger && challenger.status === "PROMOTED" && directionalOutcomes.length >= 30;
       const prospectiveReady = latestProspective && latestProspective.status === "FORWARD_PASS";
-      const institutionalGuardReady = latestGuard && latestGuard.status === "PASS";
+      const institutionalGuardReady = latestGuard && latestControl
+        && latestGuard.target_date === latestControl.target_date
+        && latestGuard.status === "PASS"
+        && latestGuard.checks && latestGuard.checks.paper_account_reconciled === true;
       const paper = latestControl && latestControl.paper_account;
       const paperHealthy = latestControl
         && latestControl.risk && latestControl.risk.status === "READY"
@@ -663,7 +666,8 @@
         if (!institutionalGuardReady) reasons.push("急落・記録整合性の防御検査を確認中");
         if (!allProofsPass) reasons.push("安全検証データを確認できない");
         if (!paperHealthy) reasons.push("仮想運用の安全状態を確認中");
-        text("operator-state", freeMonitoringHealthy ? "AIは仮想運用を継続中" : "AIは安全停止中");
+        text("operator-state", freeMonitoringHealthy && paperHealthy && institutionalGuardReady
+          ? "AIは仮想運用を継続中" : "AIは安全停止・監視中");
         text("operator-instruction", "何もしない");
         text("operator-action", "証券会社を操作しない。AIが自動で記録・検証を続けます");
         text("operator-reason", `理由：${reasons.join("／") || "実運用条件の確認中"}。仮想運用の判断を実売買には使いません。`);
