@@ -261,7 +261,7 @@ def fill_pending(account: dict[str, Any], row: dict[str, Any]) -> dict[str, Any]
 
 
 def pretrade_checks(account: dict[str, Any], signal: dict[str, Any], anomalies: list[str]) -> dict[str, Any]:
-    side = "BUY" if signal["direction"] == "LONG" and account["position"] == 0 else "SELL" if signal["direction"] not in {"LONG", "NO_SIGNAL"} and account["position"] > 0 else None
+    side = "BUY" if signal["direction"] == "LONG" and account["position"] == 0 else "SELL" if signal["direction"] in {"SHORT", "SKIP"} and account["position"] > 0 else None
     projected_cost = (signal["close"] or 0) * (1 + (SLIPPAGE_PCT + SPREAD_PCT / 2 + FEE_PCT) / 100)
     day_start = float(account.get("day_start_equity") or account["equity"])
     daily_loss_pct = max(0.0, (day_start - account["equity"]) / day_start * 100) if day_start > 0 else 100.0
@@ -273,7 +273,7 @@ def pretrade_checks(account: dict[str, Any], signal: dict[str, Any], anomalies: 
         "max_position_one": account["position"] <= MAX_POSITION * (RATIO if signal["date"] >= SPLIT_DATE else 1),
         "cash_sufficient": side != "BUY" or account["cash"] >= projected_cost,
         "no_pending_order": account.get("pending_order") is None,
-        "data_quality_ok": not any(item in anomalies for item in ("PRICE_FILE_MISSING", "INVALID_OHLC", "NON_POSITIVE_PRICE", "OHLC_INVARIANT_FAILED")),
+        "data_quality_ok": not anomalies,
         "daily_loss_limit_ok": daily_loss_pct < MAX_DAILY_LOSS_PCT,
         "drawdown_limit_ok": (account["peak_equity"] - account["equity"]) / account["peak_equity"] * 100 < MAX_DRAWDOWN_PCT,
         "loss_streak_limit_ok": account["consecutive_losses"] < MAX_CONSECUTIVE_LOSSES,
@@ -322,6 +322,10 @@ def process(
         target_date = row["date"]
         if not first_date <= target_date <= last_date or target_date <= (account["last_processed_date"] or ""):
             continue
+        if anomalies:
+            # Keep the existing checkpoint and pending order intact until
+            # the input can be replayed using a valid snapshot.
+            break
         signal = signals.get(target_date, {
             "date": target_date, "direction": "NO_SIGNAL", "data_status": "FRESH",
         })
