@@ -53,8 +53,9 @@ def build_report(data: pd.DataFrame, end_date=None) -> dict[str, Any]:
     for candidate in research.CANDIDATES:
         rows = [row for row in research.candidate_rows(records, candidate) if row["decision_date"] >= EVALUATION_START]
         candidates.append({"id": candidate, "forward": forward_summary(rows), "stability": block_stability(rows)})
-    eligible = [c for c in candidates if c["forward"]["directional_samples"] >= MIN_FORWARD_DIRECTIONAL]
-    champion = max(eligible, key=lambda c: (c["forward"]["familywise_lower_bound"] or -999,
+    eligible = [c for c in candidates if c["forward"]["directional_samples"] >= MIN_FORWARD_DIRECTIONAL
+                and c["forward"]["familywise_lower_bound"] is not None]
+    champion = max(eligible, key=lambda c: (c["forward"]["familywise_lower_bound"],
                                              c["forward"]["compounded_net_pct"]), default=None)
     score, stable = (champion["forward"], champion["stability"]) if champion else ({}, {})
     buy_hold = ((forward_records[-1]["exit_price"] / forward_records[0]["entry_price"] - 1) * 100
