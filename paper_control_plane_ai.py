@@ -222,7 +222,9 @@ def fill_pending(account: dict[str, Any], row: dict[str, Any]) -> dict[str, Any]
     raw_price = float(row["O"])
     impact = (SLIPPAGE_PCT + SPREAD_PCT / 2) / 100
     tick = TICK_SIZE if row["date"] < SPLIT_DATE else TICK_SIZE / RATIO
-    fill_price = round(raw_price * (1 + impact if side == "BUY" else 1 - impact) / tick) * tick
+    impacted_ticks = raw_price * (1 + impact if side == "BUY" else 1 - impact) / tick
+    # Conservative rounding: never improve the impacted quote for the strategy.
+    fill_price = (math.ceil(impacted_ticks) if side == "BUY" else math.floor(impacted_ticks)) * tick
     qty = (1 if row["date"] < SPLIT_DATE else RATIO) if side == "BUY" else account["position"]
     fee = round(fill_price * qty * FEE_PCT / 100, 2)
     pnl = None
