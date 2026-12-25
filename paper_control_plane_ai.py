@@ -414,7 +414,11 @@ def process(
                 "kill_switch": risk_locked,
             },
             "pretrade": pretrade,
-            "paper_account": {key: (round(value, 2) if isinstance(value, float) else value) for key, value in account.items()},
+            "paper_account": {
+                key: (round(value, 8 if key in {"entry_price", "last_close"} else 2)
+                      if isinstance(value, float) else value)
+                for key, value in account.items()
+            },
             "regime": market_regime([item for item in prices if item["date"] <= target_date]),
             "benchmark": benchmark([item for item in prices if item["date"] <= target_date], first_date, account),
             "strategy_governance": strategy_governance(challenger),
