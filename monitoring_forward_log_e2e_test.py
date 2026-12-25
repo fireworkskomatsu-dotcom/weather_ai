@@ -38,7 +38,7 @@ with tempfile.TemporaryDirectory(prefix="weather_ai_monitoring_log_") as tempora
     work = Path(temporary) / "weather_ai"
     work.mkdir()
 
-    for name in ("weather_signal.py", "prices.csv"):
+    for name in ("weather_signal.py", "prices.csv", "split_1321.py"):
         shutil.copy2(BASE / name, work / name)
 
     prices = pd.read_csv(work / "prices.csv", dtype={"Code": str})

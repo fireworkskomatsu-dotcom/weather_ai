@@ -6,6 +6,7 @@ import json
 import os
 from pathlib import Path
 from zoneinfo import ZoneInfo
+from split_1321 import comparable_price
 
 def calc_rsi(series, period=14):
     delta = series.diff()
@@ -52,6 +53,12 @@ if not isolated_test:
         raise RuntimeError("確定した1321取引日がありません")
     decision_date = str(completed.max())
     df = df[df["Date"] <= decision_date].copy()
+
+target_mask = df["Code"] == "13210"
+df.loc[target_mask, "C"] = [
+    comparable_price(str(day), float(close))
+    for day, close in df.loc[target_mask, ["Date", "C"]].itertuples(index=False, name=None)
+]
 
 targets = {
     "13060": "TOPIX ETF (1306)",
@@ -470,7 +477,7 @@ for row in latest_forward_by_target_date.values():
     previous_data_status = row[13]
     previous_symbol = row[15]
     previous_target_date = row[16]
-    previous_entry_price = float(row[17])
+    previous_entry_price = comparable_price(previous_target_date, float(row[17]))
     previous_direction = row[18]
 
     if (
