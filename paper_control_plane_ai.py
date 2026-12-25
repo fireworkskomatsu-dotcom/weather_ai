@@ -11,7 +11,7 @@ from datetime import datetime
 from zoneinfo import ZoneInfo
 from pathlib import Path
 from typing import Any
-from split_1321 import RATIO, SPLIT_DATE, session_price
+from split_1321 import RATIO, SPLIT_DATE, session_price, comparable_price
 
 
 BASE = Path(__file__).resolve().parent
@@ -134,7 +134,7 @@ def round_tick(value: float) -> float:
 
 
 def market_regime(rows: list[dict[str, Any]]) -> dict[str, Any]:
-    closes = [float(row["C"]) for row in rows]
+    closes = [comparable_price(row["date"], float(row["C"])) for row in rows]
     if len(closes) < 60:
         return {"state": "UNKNOWN", "confidence": 0, "reason": "60取引日未満"}
     ma20 = statistics.fmean(closes[-20:])
