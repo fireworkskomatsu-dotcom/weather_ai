@@ -11,7 +11,7 @@ from split_1321 import comparable_price
 START_DATE = "2026-12-23"
 POLICIES = ("current", "two_long_sessions", "recovery_above_ma20")
 ROW_TYPE = "PAPER_SHADOW_V1"
-SCHEMA_VERSION = 8
+SCHEMA_VERSION = 9
 FIXED_EXPOSURE = 0.15
 REFERENCE_ALLOCATIONS = (0.0, 0.05, 0.10, FIXED_EXPOSURE, 0.25, 1.0)
 
@@ -95,12 +95,14 @@ def run(prices_path=paper.PRICES, history_path=paper.HISTORY, start=START_DATE):
     forwards = [row for row in history if len(row) >= 19 and row[0] == "FORWARD_V1"
                 and row[13] == "FRESH" and row[15] == paper.SYMBOL and row[16] >= start]
     last_date = max((row[16] for row in forwards), default="")
-    prices, _ = paper.price_rows(prices_path)
+    prices, anomalies = paper.price_rows(prices_path)
     coverage = monitoring_coverage(prices, forwards, start, last_date)
     coverage["missing_target_bar_dates"] = missing_target_bars(
         prices_path, {row["date"] for row in prices}, start, last_date
     ) if prices_path.exists() else []
-    blocked = bool(coverage["missing_target_bar_dates"] or coverage["signal_dates_without_price"])
+    coverage["price_anomalies"] = anomalies
+    blocked = bool(coverage["missing_target_bar_dates"] or coverage["signal_dates_without_price"]
+                   or (forwards and anomalies))
     # Reevaluate corrections to existing bars and signals, even when the
     # latest session date and coverage counts have not changed.
     fingerprint = hashlib.sha256(paper.encode_payload({
