@@ -8,6 +8,7 @@ import json
 import math
 import statistics
 from datetime import datetime
+from zoneinfo import ZoneInfo
 from pathlib import Path
 from typing import Any
 from split_1321 import RATIO, SPLIT_DATE, session_price
@@ -212,6 +213,8 @@ def fill_pending(account: dict[str, Any], row: dict[str, Any]) -> dict[str, Any]
     order = account.get("pending_order")
     if not isinstance(order, dict) or order.get("created_for_date") >= row["date"]:
         return None
+    if order.get("recorded_date", order["created_for_date"]) >= row["date"]:
+        return None
     side = order["side"]
     raw_price = float(row["O"])
     impact = (SLIPPAGE_PCT + SPREAD_PCT / 2) / 100
@@ -307,7 +310,7 @@ def process(
     history = read_history(history_path)
     forwards = forward_rows(history)
     controls = {date: report for date, report in latest_controls(history).items()
-                if report.get("schema_version") == 4}
+                if report.get("schema_version") == 5}
     account = restore_account(controls)
     signals = {signal["date"]: signal for signal in forwards if signal["data_status"] == "FRESH"}
     challenger = load_json(challenger_path, {})
@@ -339,12 +342,23 @@ def process(
             if pretrade["side"] == "BUY" and not allowed:
                 pretrade["passed"] = False
         if pretrade["passed"]:
+            try:
+                recorded_at = datetime.strptime(signal["logged_at"], "%Y-%m-%d %H:%M%z")
+                if recorded_at.tzinfo is None:
+                    raise ValueError("missing timezone")
+                recorded_date = recorded_at.astimezone(ZoneInfo("Asia/Tokyo")).date().isoformat()
+            except (ValueError, TypeError, KeyError):
+                recorded_date = None
+            if recorded_date is None:
+                pretrade["passed"] = False
+        if pretrade["passed"]:
             account["pending_order"] = {
                 "order_id": f"PAPER-{signal['run_id']}",
                 "side": pretrade["side"],
                 "qty": RATIO if target_date >= SPLIT_DATE else 1,
                 "type": "NEXT_SESSION_MARKET_SIMULATION",
                 "created_for_date": target_date,
+                "recorded_date": recorded_date,
             }
         drawdown = (account["peak_equity"] - account["equity"]) / account["peak_equity"] * 100
         risk_locked = not pretrade["checks"]["drawdown_limit_ok"] or not pretrade["checks"]["loss_streak_limit_ok"]
@@ -356,7 +370,7 @@ def process(
         if not pretrade["passed"] and pretrade["side"]:
             alerts.append({"level": "INFO", "code": "ORDER_PROTECTED", "message": "注文前検査で仮想注文を保護しました"})
         report = {
-            "schema_version": 4,
+            "schema_version": 5,
             "generated_at": now or datetime.now().astimezone().isoformat(timespec="seconds"),
             "scope": "FREE_PAPER_SIMULATION_ONLY",
             "official_eligible": False,
