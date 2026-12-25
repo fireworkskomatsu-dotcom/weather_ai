@@ -105,8 +105,8 @@ def summary(rows: list[dict[str, Any]]) -> dict[str, Any]:
     standard_error = statistics.stdev(values) / math.sqrt(count) if count >= 2 else None
     lower = average - 1.96 * standard_error if average is not None and standard_error is not None else None
     compounded = 1.0
-    for value in values:
-        compounded *= 1 + value / 100
+    for row in rows:
+        compounded *= 1 + row["net_pct"] / 100
     return {
         "samples": len(rows),
         "directional_samples": count,
@@ -144,10 +144,12 @@ def build_report(data: pd.DataFrame) -> dict[str, Any]:
             "holdout": summary(holdout),
             "holdout_stability": stability(holdout),
         })
+    eligible = [item for item in candidates
+                if item["development"]["mean_95pct_lower_bound"] is not None]
     selected = max(
-        candidates,
+        eligible,
         key=lambda item: (item["development"]["mean_95pct_lower_bound"] or -999, item["development"]["average_net_pct"] or -999),
-    ) if candidates else None
+    ) if eligible else None
     holdout = selected["holdout"] if selected else {}
     stable = selected["holdout_stability"] if selected else {}
     checks = {
@@ -161,7 +163,7 @@ def build_report(data: pd.DataFrame) -> dict[str, Any]:
     promoted = all(checks.values())
     buy_hold = (holdout_base[-1]["exit_price"] / holdout_base[0]["entry_price"] - 1) * 100 if holdout_base else None
     report = {
-        "schema_version": 3,
+        "schema_version": 4,
         "generated_at": datetime.now().astimezone().isoformat(timespec="seconds"),
         "scope": "RESEARCH_FACTORY_ONLY",
         "official_eligible": False,
