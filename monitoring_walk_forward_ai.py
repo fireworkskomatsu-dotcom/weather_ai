@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import hashlib
+import math
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -112,6 +113,14 @@ def evaluate(
     data = data.copy()
     data["Code"] = data["Code"].astype(str)
     data["Date"] = data["Date"].astype(str)
+    if end_date is not None:
+        data = data[data["Date"] <= end_date].copy()
+    if data.duplicated(["Code", "Date"]).any():
+        raise ValueError("Duplicate instrument session in research input")
+    closes = pd.to_numeric(data["C"], errors="coerce")
+    if not closes.map(lambda value: math.isfinite(value) and value > 0).all():
+        raise ValueError("Invalid close in research input")
+    data["C"] = closes
     from split_1321 import comparable_price
     mask = data["Code"] == TARGET_CODE
     data.loc[mask, "C"] = [
