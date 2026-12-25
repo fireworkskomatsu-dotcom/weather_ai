@@ -296,10 +296,6 @@ ai_comment = " ".join(comment_lines)
 
 now = now_jst.strftime("%Y-%m-%d %H:%M%z")
 data_as_of = str(df["Date"].max())
-data_age_days = (
-    now_jst.date()
-    - pd.to_datetime(data_as_of).date()
-).days
 target_rows = (
     df[df["Code"] == "13210"]
     .copy()
@@ -310,6 +306,7 @@ if target_rows.empty:
 target_latest = target_rows.iloc[-1]
 target_data_as_of = str(target_latest["Date"])
 target_market_date = pd.to_datetime(target_data_as_of).date()
+data_age_days = (now_jst.date() - target_market_date).days
 isolated_test = os.environ.get("WEATHER_AI_ISOLATED_TEST") == "1"
 force_intraday_test = isolated_test and os.environ.get("WEATHER_AI_FORCE_INTRADAY_TEST") == "1"
 target_bar_final = (
