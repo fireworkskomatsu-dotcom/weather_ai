@@ -86,7 +86,8 @@ def build_report(history_path: Path = HISTORY, now: str | None = None) -> dict[s
               "paper_account_reconciled": account_consistent(account),
               "real_money_disconnected": control.get("real_money") is False}
     target_date = str(control.get("target_date") or max((r[1] for r in rows if len(r) > 1 and r[0] == "PROSPECTIVE_V3"), default=""))
-    return {"schema_version": 4, "generated_at": now or datetime.now().astimezone().isoformat(timespec="seconds"),
+    return {"schema_version": 5, "generated_at": now or datetime.now().astimezone().isoformat(timespec="seconds"),
+            "control_sha256": hashlib.sha256(encode_payload(control).encode("ascii")).hexdigest(),
             "scope": "INSTITUTIONAL_GUARD_PAPER_ONLY", "official_eligible": False, "real_money": False,
             "target_date": target_date, "status": "PASS" if all(checks.values()) else "BLOCK",
             "checks": checks, "stress": stress_result, "history_rows": len(rows),
@@ -95,10 +96,12 @@ def build_report(history_path: Path = HISTORY, now: str | None = None) -> dict[s
 
 def append_public(report: dict[str, Any], path: Path = HISTORY) -> bool:
     rows, _ = rows_and_bytes(path)
-    if not report["target_date"] or any(
-        len(r) >= 4 and r[0] == "GUARD_V1" and r[1] == report["target_date"]
-        and (decode_payload(r[3]) or {}).get("schema_version") == report["schema_version"]
-        for r in rows
+    previous = latest_payload(rows, "GUARD_V1", 3) or {}
+    if not report["target_date"] or (
+        previous.get("schema_version") == report["schema_version"]
+        and previous.get("target_date") == report["target_date"]
+        and previous.get("control_sha256") == report["control_sha256"]
+        and previous.get("checks") == report["checks"]
     ):
         return False
     with path.open("a", encoding="utf-8", newline="") as handle:
