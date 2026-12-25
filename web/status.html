@@ -113,6 +113,7 @@
         <div class="operator-item"><span>実運用判定</span><strong id="operator-progress">確認中</strong></div>
       </div>
       <div class="reason-box" id="operator-reason">AIが安全条件を確認しています。</div>
+      <div class="meta" id="shadow-summary">並行仮想検証を確認中</div>
     </section>
 
     <details class="technical">
@@ -318,6 +319,20 @@
       const strategyWeight = value(9);
       const weatherText = value(10);
       const historyText = value(11);
+      try {
+        const shadowRows = typeof historyText === "string"
+          ? historyText.split(/\r?\n/).filter(row => row.startsWith("PAPER_SHADOW_V1,"))
+          : [];
+        const fields = shadowRows[shadowRows.length - 1].split(",");
+        const bytes = Uint8Array.from(atob(fields[4].replace(/-/g, "+").replace(/_/g, "/")), c => c.charCodeAt(0));
+        const shadow = JSON.parse(new TextDecoder().decode(bytes));
+        const count = Object.keys(shadow.results || {}).length;
+        const state = shadow.status === "INPUT_BLOCKED" ? "価格確認のため停止"
+          : count === 3 ? "3案を比較中" : "データ待ち";
+        text("shadow-summary", `並行仮想検証：${state}／判断記録 ${shadow.monitoring_days || 0}日`);
+      } catch (_) {
+        text("shadow-summary", "並行仮想検証：取得待ち");
+      }
       const walkForward = value(12);
       const challenger = value(13);
       const proofs = [
