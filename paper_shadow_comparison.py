@@ -1,5 +1,6 @@
 """Compare fixed paper-only policies from newly recorded monitoring signals."""
 import csv
+import hashlib
 from datetime import datetime
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -10,7 +11,7 @@ from split_1321 import comparable_price
 START_DATE = "2026-12-23"
 POLICIES = ("current", "two_long_sessions", "recovery_above_ma20")
 ROW_TYPE = "PAPER_SHADOW_V1"
-SCHEMA_VERSION = 7
+SCHEMA_VERSION = 8
 FIXED_EXPOSURE = 0.15
 REFERENCE_ALLOCATIONS = (0.0, 0.05, 0.10, FIXED_EXPOSURE, 0.25, 1.0)
 
@@ -100,6 +101,12 @@ def run(prices_path=paper.PRICES, history_path=paper.HISTORY, start=START_DATE):
         prices_path, {row["date"] for row in prices}, start, last_date
     ) if prices_path.exists() else []
     blocked = bool(coverage["missing_target_bar_dates"] or coverage["signal_dates_without_price"])
+    # Reevaluate corrections to existing bars and signals, even when the
+    # latest session date and coverage counts have not changed.
+    fingerprint = hashlib.sha256(paper.encode_payload({
+        "prices": [row for row in prices if row["date"] <= last_date],
+        "signals": forwards,
+    }).encode("ascii")).hexdigest()
     status = "INPUT_BLOCKED" if blocked else "ACCUMULATING" if forwards else "WAITING_FOR_NEW_DATA"
     previous = next((
         paper.decode_payload(row[4]) or {}
@@ -108,6 +115,7 @@ def run(prices_path=paper.PRICES, history_path=paper.HISTORY, start=START_DATE):
     ), {})
     if (previous.get("schema_version") == SCHEMA_VERSION
             and previous.get("status") == status
+            and previous.get("input_sha256") == fingerprint
             and previous.get("monitoring_coverage") == coverage):
         return None
     forwards = [row for row in forwards if row[18] in {"LONG", "SHORT", "SKIP"}]
@@ -174,6 +182,7 @@ def run(prices_path=paper.PRICES, history_path=paper.HISTORY, start=START_DATE):
             )
     report = {
         "schema_version": SCHEMA_VERSION,
+        "input_sha256": fingerprint,
         "start_date": start, "as_of": last_date or None, "real_money": False,
         "status": status if results or blocked else "WAITING_FOR_NEW_DATA",
         "monitoring_days": len({row[16] for row in forwards}),
