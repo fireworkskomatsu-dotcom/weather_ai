@@ -480,12 +480,23 @@ for row in latest_forward_by_target_date.values():
     ):
         continue
 
+    try:
+        recorded_date = datetime.strptime(row[2], "%Y-%m-%d %H:%M%z").astimezone(
+            ZoneInfo("Asia/Tokyo")
+        ).date().isoformat()
+    except (ValueError, TypeError):
+        continue
+    # A close-to-close forecast is only scored if the decision was recorded
+    # before the following trading session. Late records remain available
+    # for audit, but cannot receive retrospective directional credit.
     later = target_rows[target_rows["Date"] > previous_target_date]
     if later.empty:
         continue
 
     next_row = later.iloc[0]
     exit_date = str(next_row["Date"])
+    if recorded_date >= exit_date:
+        continue
     exit_price = float(next_row["C"])
     return_pct = (
         (exit_price - previous_entry_price)
