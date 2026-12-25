@@ -216,6 +216,9 @@ def fill_pending(account: dict[str, Any], row: dict[str, Any]) -> dict[str, Any]
     if order.get("recorded_date", order["created_for_date"]) >= row["date"]:
         return None
     side = order["side"]
+    if side not in {"BUY", "SELL"}:
+        account["pending_order"] = None
+        return {"status": "REJECTED", "reason": "INVALID_ORDER_SIDE", "side": side}
     raw_price = float(row["O"])
     impact = (SLIPPAGE_PCT + SPREAD_PCT / 2) / 100
     tick = TICK_SIZE if row["date"] < SPLIT_DATE else TICK_SIZE / RATIO
@@ -250,7 +253,9 @@ def fill_pending(account: dict[str, Any], row: dict[str, Any]) -> dict[str, Any]
     account["pending_order"] = None
     return {
         "status": "FILLED",
+        "order_id": order.get("order_id"),
         "side": side,
+        "qty": qty,
         "price": fill_price,
         "fee": fee,
         "slippage_pct": SLIPPAGE_PCT,
