@@ -653,7 +653,7 @@
       const paper = latestControl && latestControl.paper_account;
       const paperHealthy = latestControl
         && latestControl.risk && latestControl.risk.status === "READY"
-        && latestControl.data_quality && latestControl.data_quality.status !== "FAIL"
+        && latestControl.data_quality && latestControl.data_quality.status === "PASS"
         && latestControl.reconciliation && latestControl.reconciliation.status === "PASS";
       const automaticLiveReady = providerReady && strategyReady && prospectiveReady && institutionalGuardReady && allProofsPass && paperHealthy;
 
