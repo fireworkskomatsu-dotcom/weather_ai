@@ -38,6 +38,20 @@ def get_close_stats(df, code):
 
 df = pd.read_csv("prices.csv")
 df["Code"] = df["Code"].astype(str)
+now_jst = datetime.now(ZoneInfo("Asia/Tokyo"))
+isolated_test = os.environ.get("WEATHER_AI_ISOLATED_TEST") == "1"
+force_intraday_test = isolated_test and os.environ.get("WEATHER_AI_FORCE_INTRADAY_TEST") == "1"
+
+# Morning updates often include today's unfinished Japanese session.
+# Score the latest completed session using only data through that date.
+if not isolated_test:
+    target_dates = df.loc[df["Code"] == "13210", "Date"]
+    today = now_jst.date().isoformat()
+    completed = target_dates[target_dates <= today] if now_jst.hour >= 16 else target_dates[target_dates < today]
+    if completed.empty:
+        raise RuntimeError("確定した1321取引日がありません")
+    decision_date = str(completed.max())
+    df = df[df["Date"] <= decision_date].copy()
 
 targets = {
     "13060": "TOPIX ETF (1306)",
@@ -273,7 +287,6 @@ prob_down = 100 - prob_up
 
 ai_comment = " ".join(comment_lines)
 
-now_jst = datetime.now(ZoneInfo("Asia/Tokyo"))
 now = now_jst.strftime("%Y-%m-%d %H:%M%z")
 data_as_of = str(df["Date"].max())
 data_age_days = (
