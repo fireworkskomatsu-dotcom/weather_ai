@@ -66,7 +66,9 @@ def build_report(data: pd.DataFrame, end_date=None) -> dict[str, Any]:
               "champion_compounded_positive": (score.get("compounded_net_pct") or 0) > 0,
               "champion_beats_buy_and_hold": buy_hold is not None and (score.get("compounded_net_pct") or 0) > buy_hold,
               "stable_in_four_of_five_blocks": (stable.get("positive_blocks") or 0) >= MIN_POSITIVE_BLOCKS}
-    return {"schema_version": 3, "generated_at": datetime.now().astimezone().isoformat(timespec="seconds"),
+    input_sha256 = hashlib.sha256(json.dumps(records, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+    return {"schema_version": 4, "generated_at": datetime.now().astimezone().isoformat(timespec="seconds"),
+            "input_sha256": input_sha256,
             "evaluation_end_date": end_date,
             "scope": "PROSPECTIVE_STRATEGY_LEAGUE_ONLY", "official_eligible": False, "real_money": False,
             "status": "FORWARD_PASS" if all(checks.values()) else "ACCUMULATING",
@@ -81,10 +83,12 @@ def build_report(data: pd.DataFrame, end_date=None) -> dict[str, Any]:
 def append_public(report: dict[str, Any], history_path: Path) -> bool:
     rows = list(csv.reader(history_path.open(encoding="utf-8", newline=""))) if history_path.exists() else []
     target_date = max((r[16] for r in rows if len(r) >= 19 and r[0] == "FORWARD_V1"), default="")
-    if not target_date or any(
-        len(r) >= 4 and r[0] == "PROSPECTIVE_V3" and r[1] == target_date
-        and (research.decode(r[3]) or {}).get("schema_version") == report["schema_version"]
-        for r in rows
+    previous = next((research.decode(r[3]) or {} for r in reversed(rows)
+                     if len(r) >= 4 and r[0] == "PROSPECTIVE_V3"), {})
+    if not target_date or (
+        previous.get("schema_version") == report["schema_version"]
+        and previous.get("evaluation_end_date") == report["evaluation_end_date"]
+        and previous.get("input_sha256") == report["input_sha256"]
     ):
         return False
     with history_path.open("a", encoding="utf-8", newline="") as handle:
