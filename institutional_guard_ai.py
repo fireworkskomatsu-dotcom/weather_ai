@@ -27,13 +27,22 @@ def latest_payload(rows: list[list[str]], kind: str, field: int) -> dict[str, An
     return None
 
 def previous_chain_valid(rows: list[list[str]], raw: bytes) -> tuple[bool, str]:
-    previous = latest_payload(rows, "GUARD_V1", 3)
-    if not previous:
+    checkpoints = [row for row in rows if row and row[0] == "GUARD_V1"]
+    if not checkpoints:
         return True, "GENESIS"
-    size = int(previous.get("history_prefix_bytes") or 0)
-    expected = str(previous.get("history_prefix_sha256") or "")
-    actual = hashlib.sha256(raw[:size]).hexdigest() if 0 <= size <= len(raw) else "INVALID_SIZE"
-    return actual == expected, actual
+    for row in checkpoints:
+        previous = decode_payload(row[3]) if len(row) > 3 else None
+        if not previous:
+            return False, "INVALID_CHECKPOINT"
+        try:
+            size = int(previous["history_prefix_bytes"])
+        except (KeyError, ValueError, TypeError):
+            return False, "INVALID_SIZE"
+        expected = str(previous.get("history_prefix_sha256") or "")
+        actual = hashlib.sha256(raw[:size]).hexdigest() if 0 <= size <= len(raw) else "INVALID_SIZE"
+        if actual != expected:
+            return False, actual
+    return True, actual
 
 def stress(account: dict[str, Any]) -> dict[str, Any]:
     cash = float(account.get("cash") or 0)
@@ -63,7 +72,7 @@ def build_report(history_path: Path = HISTORY, now: str | None = None) -> dict[s
               "paper_account_available": bool(account), "stress_limit_passed": stress_result["status"] == "PASS",
               "real_money_disconnected": control.get("real_money") is False}
     target_date = str(control.get("target_date") or max((r[1] for r in rows if len(r) > 1 and r[0] == "PROSPECTIVE_V3"), default=""))
-    return {"schema_version": 2, "generated_at": now or datetime.now().astimezone().isoformat(timespec="seconds"),
+    return {"schema_version": 3, "generated_at": now or datetime.now().astimezone().isoformat(timespec="seconds"),
             "scope": "INSTITUTIONAL_GUARD_PAPER_ONLY", "official_eligible": False, "real_money": False,
             "target_date": target_date, "status": "PASS" if all(checks.values()) else "BLOCK",
             "checks": checks, "stress": stress_result, "history_rows": len(rows),
