@@ -66,7 +66,12 @@ def account_consistent(account):
         cash, equity, close = (float(account[key]) for key in ("cash", "equity", "last_close"))
         position = float(account["position"])
         wins, losses, trades = (int(account[key]) for key in ("wins", "losses", "closed_trades"))
-        return (cash >= 0 and close > 0 and position >= 0 and position.is_integer()
+        entry = account.get("entry_price")
+        entry_valid = (entry is None if position == 0 else
+                       entry is not None and math.isfinite(float(entry)) and float(entry) > 0)
+        return (all(math.isfinite(value) for value in (cash, equity, close, position))
+                and entry_valid
+                and cash >= 0 and close > 0 and position >= 0 and position.is_integer()
                 and abs(cash + position * close - equity) < max(0.02, position * 0.005 + 0.02)
                 and wins >= 0 and losses >= 0 and wins + losses == trades
                 and 0 <= int(account["consecutive_losses"]) <= losses)
@@ -86,7 +91,7 @@ def build_report(history_path: Path = HISTORY, now: str | None = None) -> dict[s
               "paper_account_reconciled": account_consistent(account),
               "real_money_disconnected": control.get("real_money") is False}
     target_date = str(control.get("target_date") or max((r[1] for r in rows if len(r) > 1 and r[0] == "PROSPECTIVE_V3"), default=""))
-    return {"schema_version": 5, "generated_at": now or datetime.now().astimezone().isoformat(timespec="seconds"),
+    return {"schema_version": 6, "generated_at": now or datetime.now().astimezone().isoformat(timespec="seconds"),
             "control_sha256": hashlib.sha256(encode_payload(control).encode("ascii")).hexdigest(),
             "scope": "INSTITUTIONAL_GUARD_PAPER_ONLY", "official_eligible": False, "real_money": False,
             "target_date": target_date, "status": "PASS" if all(checks.values()) else "BLOCK",
