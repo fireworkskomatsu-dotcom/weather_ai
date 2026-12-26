@@ -11,7 +11,7 @@ from split_1321 import comparable_price
 START_DATE = "2026-12-23"
 POLICIES = ("current", "two_long_sessions", "recovery_above_ma20")
 ROW_TYPE = "PAPER_SHADOW_V1"
-SCHEMA_VERSION = 11
+SCHEMA_VERSION = 12
 FIXED_EXPOSURE = 0.15
 REFERENCE_ALLOCATIONS = (0.0, 0.05, 0.10, FIXED_EXPOSURE, 0.25, 1.0)
 
@@ -162,6 +162,9 @@ def run(prices_path=paper.PRICES, history_path=paper.HISTORY, start=START_DATE):
         strategy_return = latest["benchmark"].get("paper_strategy_pct")
         invested = sum(r["paper_account"]["position"] > 0 for r in reports)
         results[policy] = {
+            "evaluation_start_date": reports[0]["target_date"],
+            "evaluation_end_date": latest["target_date"],
+            "evidence_status": "TRADES_OBSERVED" if latest["paper_account"]["closed_trades"] else "NO_CLOSED_TRADES",
             "benchmark": latest["benchmark"],
             "closed_trades": latest["paper_account"]["closed_trades"],
             "maximum_loss_streak": max(r["paper_account"]["consecutive_losses"] for r in reports),
