@@ -1,0 +1,49 @@
+"""Fixed candidate grid for prospective, independent paper research."""
+import csv
+import hashlib
+import json
+from datetime import datetime
+from zoneinfo import ZoneInfo
+from pathlib import Path
+
+import paper_control_plane_ai as paper
+
+START = "2026-12-29"
+KIND = "ALLOCATION_RESEARCH_V1"
+WINDOWS = (5, 10, 20, 60)
+ALLOCATIONS = (0.05, 0.10, 0.15, 0.25)
+
+
+def registry():
+    return [{"window": window, "allocation": allocation}
+            for window in WINDOWS for allocation in ALLOCATIONS]
+
+
+def run(history_path=paper.HISTORY):
+    candidates = registry()
+    encoded = json.dumps(candidates, sort_keys=True, separators=(",", ":"))
+    report = {
+        "scope": "PAPER_RESEARCH_REGISTRATION",
+        "start_date": START,
+        "candidate_count": len(candidates),
+        "registry_sha256": hashlib.sha256(encoded.encode()).hexdigest(),
+        "candidates": candidates,
+        "status": "REGISTERED_AWAITING_EVALUATOR",
+        "real_money": False,
+        "official_eligible": False,
+    }
+    history_path = Path(history_path)
+    for row in paper.read_history(history_path):
+        if len(row) >= 4 and row[0] == KIND:
+            old = paper.decode_payload(row[3])
+            if old and old.get("registry_sha256") == report["registry_sha256"]:
+                return old
+            raise RuntimeError("Registered candidate grid changed")
+    now = datetime.now(ZoneInfo("Asia/Tokyo"))
+    if now.date().isoformat() >= START:
+        raise RuntimeError("Registration deadline passed")
+    with history_path.open("a", encoding="utf-8", newline="") as stream:
+        csv.writer(stream, lineterminator="\n").writerow(
+            [KIND, START, now.isoformat(), paper.encode_payload(report)]
+        )
+    return report

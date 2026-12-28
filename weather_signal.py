@@ -566,4 +566,10 @@ try:
 except Exception as error:
     print(f"PAPER_SHADOW_PROTECTED: {type(error).__name__}: {error}")
 
+try:
+    from allocation_research import run as register_allocation_research
+    register_allocation_research()
+except Exception as error:
+    print(f"ALLOCATION_RESEARCH_PROTECTED: {type(error).__name__}: {error}")
+
 print(text)
