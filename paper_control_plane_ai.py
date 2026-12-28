@@ -356,6 +356,10 @@ def process(
         signal = {**signal, "close": row["C"] * (RATIO if target_date >= SPLIT_DATE else 1)}
         account["day_start_equity"] = account["equity"]
         fill = fill_pending(account, row)
+        if fill and fill["status"] == "DEFERRED":
+            # Retry this same session after a price correction; advancing
+            # would silently shift the simulated execution to another open.
+            break
         account["last_close"] = row["C"]
         account["equity"] = account["cash"] + account["position"] * row["C"]
         account["peak_equity"] = max(account["peak_equity"], account["equity"])
