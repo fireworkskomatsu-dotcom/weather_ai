@@ -11,7 +11,7 @@ from split_1321 import comparable_price
 START_DATE = "2026-12-23"
 POLICIES = ("current", "two_long_sessions", "recovery_above_ma20")
 ROW_TYPE = "PAPER_SHADOW_V1"
-SCHEMA_VERSION = 12
+SCHEMA_VERSION = 13
 FIXED_EXPOSURE = 0.15
 REFERENCE_ALLOCATIONS = (0.0, 0.05, 0.10, FIXED_EXPOSURE, 0.25, 1.0)
 
@@ -119,7 +119,8 @@ def run(prices_path=paper.PRICES, history_path=paper.HISTORY, start=START_DATE):
         for row in reversed(history)
         if len(row) >= 5 and row[:3] == [ROW_TYPE, start, last_date]
     ), {})
-    if (previous.get("schema_version") == SCHEMA_VERSION
+    if (previous.get("status") != "REPLAY_INCOMPLETE"
+            and previous.get("schema_version") == SCHEMA_VERSION
             and previous.get("status") == status
             and previous.get("input_sha256") == fingerprint
             and previous.get("monitoring_coverage") == coverage):
@@ -153,8 +154,10 @@ def run(prices_path=paper.PRICES, history_path=paper.HISTORY, start=START_DATE):
                 csv.writer(stream).writerows(forwards)
             reports = paper.process(prices_path=prices_path, history_path=isolated,
                                     entry_filter=entry_filter)
-        if not reports:
-            return None
+        if not reports or reports[-1]["target_date"] != last_date:
+            results = {}
+            status = "REPLAY_INCOMPLETE"
+            break
         latest = reports[-1]
         equity = [r["paper_account"]["equity"] for r in reports]
         buy_hold = [close_by_date[r["target_date"]] for r in reports]
@@ -193,7 +196,7 @@ def run(prices_path=paper.PRICES, history_path=paper.HISTORY, start=START_DATE):
         "schema_version": SCHEMA_VERSION,
         "input_sha256": fingerprint,
         "start_date": start, "as_of": last_date or None, "real_money": False,
-        "status": status if results or blocked else "WAITING_FOR_NEW_DATA",
+        "status": status if results or blocked or status == "REPLAY_INCOMPLETE" else "WAITING_FOR_NEW_DATA",
         "monitoring_days": len({row[16] for row in forwards}),
         "policies": list(POLICIES), "results": results,
         "monitoring_coverage": coverage,
