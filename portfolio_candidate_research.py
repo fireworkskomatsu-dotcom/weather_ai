@@ -47,6 +47,21 @@ def run(data, end, history_path=paper.HISTORY):
     report["independent_validation"] = independent_validation(
         report, previous, data, multi.simulate, ASSETS, now.date().isoformat()
     )
+    adaptive_kind = "PORTFOLIO_ADAPTIVE_V1"
+    adaptive_start = "2027-01-06"
+    adaptive_old = [paper.decode_payload(r[3]) for r in paper.read_history(history_path)
+                    if len(r) >= 4 and r[0] == adaptive_kind]
+    if adaptive_old or now.date().isoformat() < adaptive_start:
+        adaptive_report = {"start": adaptive_start, "as_of": end,
+                           "rule": "1321_60day_trend_and_annualized_volatility_30pct",
+                           "defensive_weight": 0.05, "normal_weight": 0.15,
+                           "max_total_weight": 0.30, "real_money": False,
+                           "results": multi.simulate(data, end, ASSETS, adaptive_start,
+                                                     True, use_gateway=True, adaptive=True)}
+        if not adaptive_old or adaptive_old[-1] != adaptive_report:
+            with history_path.open("a", encoding="utf-8", newline="") as stream:
+                csv.writer(stream, lineterminator="\n").writerow(
+                    [adaptive_kind, end, now.isoformat(), paper.encode_payload(adaptive_report)])
     if old and old[-1] == report:
         return report
     with history_path.open("a", encoding="utf-8", newline="") as stream:

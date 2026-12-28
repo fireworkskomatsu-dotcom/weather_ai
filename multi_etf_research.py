@@ -18,7 +18,8 @@ COST = 0.001
 
 
 def simulate(data, end, assets=ASSETS, start=START, integer_lots=False,
-             window=WINDOW, max_weight=MAX_WEIGHT, top_n=1, use_gateway=False):
+             window=WINDOW, max_weight=MAX_WEIGHT, top_n=1, use_gateway=False,
+             adaptive=False):
     data = data.copy()
     data["Code"] = data["Code"].astype(str)
     data = data[data.Code.isin(assets) & (data.Date <= end)]
@@ -49,15 +50,23 @@ def simulate(data, end, assets=ASSETS, start=START, integer_lots=False,
         wins = losses = days = 0
         gateway = PaperGateway(cash=int(paper.INITIAL_CASH)*100) if use_gateway else None
         execution_count = 0
-        for i in range(window, len(close)):
+        for i in range(max(window,60) if adaptive else window, len(close)):
             if close.index[i] < start:
                 continue
-            momentum = close.iloc[i-1] / close.iloc[i-window] - 1
+            active_window, active_cap, active_count = window, max_weight, top_n
+            if adaptive:
+                target = close[assets[0]].iloc[i-60:i]
+                volatility = target.pct_change().dropna().std() * math.sqrt(252)
+                if volatility > 0.30 or target.iloc[-1] < target.mean():
+                    active_window, active_cap, active_count = 60, 0.05, 2
+                else:
+                    active_window, active_cap, active_count = 20, 0.15, 2
+            momentum = close.iloc[i-1] / close.iloc[i-active_window] - 1
             eligible = sorted((c for c in universe if momentum[c] > 0),
                               key=lambda c: (-momentum[c], c))
-            chosen = eligible[:top_n]
+            chosen = eligible[:active_count]
             equity = cash + sum(holdings[c] * opened.iloc[i][c] for c in assets)
-            weight = min(max_weight, 0.30 / max(1, len(chosen)))
+            weight = min(active_cap, 0.30 / max(1, len(chosen)))
             desired = {c: equity * weight / opened.iloc[i][c] if c in chosen else 0.0 for c in assets}
             if integer_lots:
                 lots = {"13210": 10, "13060": 10, "14750": 10, "25580": 1, "15400": 1}
