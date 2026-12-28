@@ -8,6 +8,12 @@ MIN_EXECUTIONS = 30
 MAX_DRAWDOWN = 5.0
 
 
+def beats_reference(result):
+    benchmark = result.get("buy_hold_1321_pct")
+    return (isinstance(benchmark, (int, float)) and math.isfinite(benchmark)
+            and result["return_pct"] > max(0, benchmark))
+
+
 def shortlist(report):
     rows = []
     for candidate in report["candidates"]:
@@ -17,6 +23,7 @@ def shortlist(report):
                 "execution_count": result.get("execution_count", 0) >= MIN_EXECUTIONS,
                 "ledger": result.get("ledger_reconciled") is True,
                 "positive_return": math.isfinite(result["return_pct"]) and result["return_pct"] > 0,
+                "beats_reference": beats_reference(result),
                 "drawdown": 0 <= result["max_drawdown_pct"] <= MAX_DRAWDOWN,
             }
             if all(checks.values()):
@@ -54,7 +61,7 @@ def independent_validation(report, previous, data, simulator, assets, today):
                        use_gateway=True, **locked["candidate"])[locked["universe"]]
     mature = result["sessions"] >= 90 and result.get("execution_count", 0) >= 30
     passed = (mature and result.get("ledger_reconciled") is True
-              and result["return_pct"] > 0 and result["max_drawdown_pct"] <= MAX_DRAWDOWN)
+              and beats_reference(result) and result["max_drawdown_pct"] <= MAX_DRAWDOWN)
     return {"locked": locked, "result": result,
             "status": "RESEARCH_PASS" if passed else "RESEARCH_REJECTED" if mature else "ACCUMULATING",
             "automatic_promotion": False, "real_money": False}
