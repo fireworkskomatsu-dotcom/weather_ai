@@ -225,6 +225,8 @@ def run(prices_path=paper.PRICES, history_path=paper.HISTORY):
     end = str(eligible.max())
     history_path = Path(history_path)
     old = [r for r in paper.read_history(history_path) if r and r[0] == KIND]
+    if old and end < old[-1][1]:
+        raise RuntimeError("ETF comparison date regressed")
     if not old and today >= START:
         raise RuntimeError("Prospective registration deadline missed")
     report = {"start_date": START, "as_of": end, "assets": list(ASSETS),
@@ -254,6 +256,8 @@ def run_expanded(prices_path=paper.PRICES, history_path=paper.HISTORY):
     today = now.date().isoformat()
     dates = data.loc[data.Code == ASSETS[0], "Date"]
     end = str((dates[dates <= today] if now.hour >= 16 else dates[dates < today]).max())
+    if old and end < old[-1][1]:
+        raise RuntimeError("Expanded ETF comparison date regressed")
     def expanded_snapshot():
         extra = []
         for symbol, code in (("2558.T", "25580"), ("1540.T", "15400")):
