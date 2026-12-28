@@ -70,7 +70,22 @@ def run(prices_path=paper.PRICES, history_path=paper.HISTORY, start=START,
         last = records[-1]
         account = last["paper_account"]
         count = account["closed_trades"]
+        previous = paper.INITIAL_CASH
+        peak = previous
+        drawdown = 0.0
+        positive = negative = 0
+        for record in records:
+            equity = record["paper_account"]["equity"]
+            positive += equity > previous + 0.005
+            negative += equity < previous - 0.005
+            peak = max(peak, equity)
+            drawdown = max(drawdown, 100 * (1 - equity / peak))
+            previous = equity
         results[name] = {"benchmark": last["benchmark"], "closed_trades": count,
+                         "evaluation_start_date": records[0]["target_date"],
+                         "evaluation_end_date": last["target_date"],
+                         "daily_win_rate_pct": round(100*positive/(positive+negative),2) if positive+negative else None,
+                         "max_drawdown_pct": round(drawdown,4),
                          "win_rate_pct": 100*account["wins"]/count if count else None,
                          "maximum_loss_streak": max(r["paper_account"]["consecutive_losses"] for r in records)}
     report = {"start": start, "policies": [list(p) for p in policies],
