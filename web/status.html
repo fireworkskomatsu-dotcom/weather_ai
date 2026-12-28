@@ -652,6 +652,8 @@
         && latestGuard.checks && latestGuard.checks.paper_account_reconciled === true;
       const paper = latestControl && latestControl.paper_account;
       const paperHealthy = latestControl
+        && latestForwardFields.length >= 19
+        && latestControl.target_date === latestForwardFields[16]
         && latestControl.risk && latestControl.risk.status === "READY"
         && latestControl.data_quality && latestControl.data_quality.status === "PASS"
         && latestControl.reconciliation && latestControl.reconciliation.status === "PASS";
