@@ -360,7 +360,11 @@
         const strategies = grid.candidates.reduce((n,c)=>n+Object.keys(c.results).length,0);
         const eligible = grid.selection?.eligible_count ?? 0;
         const locked = grid.independent_validation?.locked;
-        text("portfolio-selection-summary", `${strategies}戦略 ／ 選別通過 ${eligible}件 ／ 独立検証 ${locked ? "開始 "+locked.start_date : "候補待ち"}`);
+        const validation = grid.independent_validation || {};
+        const state = validation.status === "RESEARCH_PASS" ? "研究合格"
+          : validation.status === "RESEARCH_REJECTED" ? "不合格"
+          : locked ? "検証中 "+locked.start_date : "候補待ち";
+        text("portfolio-selection-summary", `${strategies}戦略 ／ 選別通過 ${eligible}件 ／ 独立検証 ${state} ／ 淘汰 ${(validation.rejected_candidates || []).length + (validation.status === "RESEARCH_REJECTED" ? 1 : 0)}件`);
       } catch (_) { text("portfolio-selection-summary","戦略選別データ待ち"); }
       try {
         const lines = historyText.split(/\r?\n/);
