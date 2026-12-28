@@ -43,6 +43,7 @@ def simulate(data, end, assets=ASSETS, start=START, integer_lots=False,
              adaptive=False):
     data = data.copy()
     data["Code"] = data["Code"].astype(str)
+    data["Date"] = pd.to_datetime(data["Date"], format="%Y-%m-%d", errors="raise").dt.strftime("%Y-%m-%d")
     data = data[data.Code.isin(assets) & (data.Date <= end)]
     if data.duplicated(["Date", "Code"]).any():
         raise ValueError("Duplicate ETF prices")
