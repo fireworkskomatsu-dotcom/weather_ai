@@ -8,7 +8,7 @@ import pandas as pd
 from pathlib import Path
 import multi_etf_research as multi
 import paper_control_plane_ai as paper
-from portfolio_selection import shortlist
+from portfolio_selection import shortlist, independent_validation
 
 START = "2027-01-05"
 KIND = "PORTFOLIO_GRID_V1"
@@ -43,6 +43,10 @@ def run(data, end, history_path=paper.HISTORY):
               "as_of": end, "real_money": False, "official_eligible": False,
               "status": "ACCUMULATING", "candidates": results}
     report["selection"] = shortlist(report)
+    previous = old[-1].get("independent_validation") if old else None
+    report["independent_validation"] = independent_validation(
+        report, previous, data, multi.simulate, ASSETS, now.date().isoformat()
+    )
     if old and old[-1] == report:
         return report
     with history_path.open("a", encoding="utf-8", newline="") as stream:

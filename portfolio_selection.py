@@ -1,5 +1,7 @@
 """Conservative research shortlist; never promotes an execution strategy."""
 import math
+from datetime import timedelta
+import pandas as pd
 
 MIN_SESSIONS = 90
 MIN_EXECUTIONS = 30
@@ -31,4 +33,28 @@ def shortlist(report):
             "minimum_sessions": MIN_SESSIONS, "minimum_executions": MIN_EXECUTIONS,
             "maximum_drawdown_pct": MAX_DRAWDOWN,
             "independent_future_validation_required": True,
+            "automatic_promotion": False, "real_money": False}
+
+
+def independent_validation(report, previous, data, simulator, assets, today):
+    """Lock the first eligible candidate and evaluate only later sessions."""
+    if previous and previous.get("locked"):
+        locked = previous["locked"]
+    else:
+        leader = report["selection"]["leader"]
+        if leader is None:
+            return {"status": "WAITING_FOR_ELIGIBLE_CANDIDATE", "locked": None,
+                    "real_money": False}
+        # The actual registration date, not the historical scoring date,
+        # determines when an independent evaluation can begin.
+        locked = {"candidate": leader["candidate"], "universe": leader["universe"],
+                  "selection_as_of": report["as_of"], "registered_at": today,
+                  "start_date": (pd.Timestamp(today) + timedelta(days=1)).date().isoformat()}
+    result = simulator(data, report["as_of"], assets, locked["start_date"], True,
+                       use_gateway=True, **locked["candidate"])[locked["universe"]]
+    mature = result["sessions"] >= 90 and result.get("execution_count", 0) >= 30
+    passed = (mature and result.get("ledger_reconciled") is True
+              and result["return_pct"] > 0 and result["max_drawdown_pct"] <= MAX_DRAWDOWN)
+    return {"locked": locked, "result": result,
+            "status": "RESEARCH_PASS" if passed else "RESEARCH_REJECTED" if mature else "ACCUMULATING",
             "automatic_promotion": False, "real_money": False}
