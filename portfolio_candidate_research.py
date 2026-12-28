@@ -39,7 +39,14 @@ def run(data, end, history_path=paper.HISTORY):
     for candidate in grid:
         result = multi.simulate(data, end, ASSETS, START, True, use_gateway=True, **candidate)
         results.append({"candidate": candidate, "results": result})
+    from portfolio_selection import MIN_SESSIONS, MIN_EXECUTIONS, MIN_COMPLETED_POSITIONS, MAX_DRAWDOWN
     report = {"registry_sha256": digest, "registry": registry,
+              "evaluation_rules": {"minimum_sessions": MIN_SESSIONS,
+                                   "minimum_executions": MIN_EXECUTIONS,
+                                   "minimum_completed_positions": MIN_COMPLETED_POSITIONS,
+                                   "maximum_drawdown_pct": MAX_DRAWDOWN,
+                                   "minimum_positive_block_fraction": 0.75,
+                                   "references": ["cash", "1321_buy_hold", "fixed_30pct_equal_weight"]},
               "as_of": end, "real_money": False, "official_eligible": False,
               "status": "ACCUMULATING", "candidates": results}
     report["selection"] = shortlist(report)
