@@ -41,6 +41,11 @@ def record_expanded_health(history_path, status, reason=None):
 def simulate(data, end, assets=ASSETS, start=START, integer_lots=False,
              window=WINDOW, max_weight=MAX_WEIGHT, top_n=1, use_gateway=False,
              adaptive=False):
+    if (type(window) is not int or window < 2 or type(top_n) is not int
+            or top_n < 1 or not math.isfinite(max_weight) or not 0 < max_weight <= 0.30
+            or not assets or len(set(assets)) != len(assets)
+            or (use_gateway and not integer_lots)):
+        raise ValueError("Invalid portfolio simulation configuration")
     data = data.copy()
     data["Code"] = data["Code"].astype(str)
     data["Date"] = pd.to_datetime(data["Date"], format="%Y-%m-%d", errors="raise").dt.strftime("%Y-%m-%d")
