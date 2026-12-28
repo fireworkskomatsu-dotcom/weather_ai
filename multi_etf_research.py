@@ -50,6 +50,8 @@ def simulate(data, end, assets=ASSETS, start=START, integer_lots=False,
         wins = losses = days = 0
         gateway = PaperGateway(cash=int(paper.INITIAL_CASH)*100) if use_gateway else None
         execution_count = 0
+        invested_sessions = 0
+        exposure_sum = 0.0
         regime_sessions = {"normal": 0, "defensive": 0}
         for i in range(max(window,60) if adaptive else window, len(close)):
             if close.index[i] < start:
@@ -91,6 +93,8 @@ def simulate(data, end, assets=ASSETS, start=START, integer_lots=False,
                     cash -= delta * opened.iloc[i][c] + abs(delta) * opened.iloc[i][c] * COST
                 holdings[c] = desired[c]
             value = cash + sum(holdings[c] * close.iloc[i][c] for c in assets)
+            invested_sessions += any(q > 0 for q in holdings.values())
+            exposure_sum += 100 * (value - cash) / value if value > 0 else 0
             wins += value > previous + 0.005
             losses += value < previous - 0.005
             days += 1
@@ -101,6 +105,11 @@ def simulate(data, end, assets=ASSETS, start=START, integer_lots=False,
                          "positive_days": wins, "negative_days": losses,
                          "daily_win_rate_pct": round(100*wins/(wins+losses), 2) if wins+losses else None,
                          "max_drawdown_pct": round(drawdown, 4)}
+        results[name].update({
+            "invested_sessions": invested_sessions,
+            "invested_session_pct": round(100*invested_sessions/days, 2) if days else None,
+            "average_exposure_pct": round(exposure_sum/days, 2) if days else None,
+        })
         if gateway is not None:
             if not gateway.reconcile():
                 raise RuntimeError("Offline portfolio ledger mismatch")
