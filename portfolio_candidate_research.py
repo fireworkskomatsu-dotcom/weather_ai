@@ -33,6 +33,8 @@ def run(data, end, history_path=paper.HISTORY):
            if len(r) >= 4 and r[0] == KIND]
     if old and any(not r or r.get("registry_sha256") != digest for r in old):
         raise RuntimeError("Portfolio registry changed")
+    if old and end < old[-1]["as_of"]:
+        raise RuntimeError("Portfolio evaluation date regressed")
     if not old and now.date().isoformat() >= START:
         raise RuntimeError("Portfolio registration deadline passed")
     results = []
