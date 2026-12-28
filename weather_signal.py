@@ -579,10 +579,16 @@ except Exception as error:
     print(f"MULTI_ETF_PROTECTED: {type(error).__name__}: {error}")
 
 try:
-    from multi_etf_research import run_expanded
+    from multi_etf_research import run_expanded, record_expanded_health
     run_expanded()
+    record_expanded_health(history_path, "PASS")
 except Exception as error:
     print(f"MULTI_ETF_EXPANDED_PROTECTED: {type(error).__name__}: {error}")
+    try:
+        from multi_etf_research import record_expanded_health
+        record_expanded_health(history_path, "BLOCK", type(error).__name__)
+    except Exception:
+        pass
 
 try:
     from paper_recovery_research import run as run_recovery_research

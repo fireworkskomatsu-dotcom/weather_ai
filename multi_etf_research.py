@@ -24,6 +24,19 @@ def check_synchronized(data, end, assets):
         raise RuntimeError("Expanded ETF prices not synchronized: " + ",".join(missing))
 
 
+def record_expanded_health(history_path, status, reason=None):
+    history_path = Path(history_path)
+    report = {"status": status, "reason": reason, "real_money": False}
+    previous = next((paper.decode_payload(r[3]) for r in reversed(paper.read_history(history_path))
+                     if len(r) >= 4 and r[0] == "MULTI_ETF_HEALTH_V1"), None)
+    if previous == report:
+        return
+    now = datetime.now(ZoneInfo("Asia/Tokyo"))
+    with history_path.open("a", encoding="utf-8", newline="") as stream:
+        csv.writer(stream, lineterminator="\n").writerow(
+            ["MULTI_ETF_HEALTH_V1", now.date().isoformat(), now.isoformat(), paper.encode_payload(report)])
+
+
 def simulate(data, end, assets=ASSETS, start=START, integer_lots=False,
              window=WINDOW, max_weight=MAX_WEIGHT, top_n=1, use_gateway=False,
              adaptive=False):
