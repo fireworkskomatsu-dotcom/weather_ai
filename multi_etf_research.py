@@ -240,7 +240,7 @@ def run(prices_path=paper.PRICES, history_path=paper.HISTORY):
 
 
 def run_expanded(prices_path=paper.PRICES, history_path=paper.HISTORY):
-    from fetch_prices_v2 import rows_for_symbol, COLUMNS
+    from fetch_prices_v2 import rows_for_symbol, COLUMNS, build_with_retry
     import yfinance as yf
     start = "2027-01-04"
     kind = "MULTI_ETF_RESEARCH_V2"
@@ -251,14 +251,17 @@ def run_expanded(prices_path=paper.PRICES, history_path=paper.HISTORY):
     if not old and now.date().isoformat() >= start:
         raise RuntimeError("Expanded research registration deadline missed")
     data = pd.read_csv(prices_path, dtype={"Code": str})
-    extra = []
-    for symbol, code in (("2558.T", "25580"), ("1540.T", "15400")):
-        extra.extend(rows_for_symbol(symbol, code, yf.download))
-    data = pd.concat([data, pd.DataFrame(extra, columns=COLUMNS)], ignore_index=True)
     today = now.date().isoformat()
     dates = data.loc[data.Code == ASSETS[0], "Date"]
     end = str((dates[dates <= today] if now.hour >= 16 else dates[dates < today]).max())
-    check_synchronized(data, end, assets)
+    def expanded_snapshot():
+        extra = []
+        for symbol, code in (("2558.T", "25580"), ("1540.T", "15400")):
+            extra.extend(rows_for_symbol(symbol, code, yf.download))
+        combined = pd.concat([data, pd.DataFrame(extra, columns=COLUMNS)], ignore_index=True)
+        check_synchronized(combined, end, assets)
+        return combined
+    data = build_with_retry(expanded_snapshot)
     report = {"start_date": start, "as_of": end, "assets": list(assets),
               "model": "INTEGER_LOTS_OPEN_WITH_ONE_WAY_COST",
               "real_money": False, "official_eligible": False,
