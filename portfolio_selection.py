@@ -64,14 +64,22 @@ def shortlist(report):
 
 def independent_validation(report, previous, data, simulator, assets, today):
     """Lock the first eligible candidate and evaluate only later sessions."""
-    if previous and previous.get("status") in {"RESEARCH_PASS", "RESEARCH_REJECTED"}:
+    if previous and previous.get("status") == "RESEARCH_PASS":
         return previous
+    rejected = list((previous or {}).get("rejected_candidates", []))
+    if previous and previous.get("status") == "RESEARCH_REJECTED":
+        rejected.append(previous["locked"])
+        previous = None
     if previous and previous.get("locked"):
         locked = previous["locked"]
     else:
-        leader = report["selection"]["leader"]
+        ranking = report["selection"].get("eligible_ranking") or []
+        leader = next((row for row in ranking if not any(
+            old["candidate"] == row["candidate"] and old["universe"] == row["universe"]
+            for old in rejected)), None)
         if leader is None:
             return {"status": "WAITING_FOR_ELIGIBLE_CANDIDATE", "locked": None,
+                    "rejected_candidates": rejected,
                     "real_money": False}
         # The actual registration date, not the historical scoring date,
         # determines when an independent evaluation can begin.
@@ -92,6 +100,7 @@ def independent_validation(report, previous, data, simulator, assets, today):
                         else "LEDGER_MISMATCH" if result.get("ledger_reconciled") is not True
                         else "PERFORMANCE_GATE" if mature and not passed else None)
     return {"locked": locked, "result": result, "evaluated_as_of": report["as_of"],
+            "rejected_candidates": rejected,
             "status": "RESEARCH_PASS" if passed else "RESEARCH_REJECTED" if mature or early_rejection else "ACCUMULATING",
             "early_rejection": early_rejection,
             "rejection_reason": rejection_reason,
