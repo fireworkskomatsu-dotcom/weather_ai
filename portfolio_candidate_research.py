@@ -1,0 +1,49 @@
+"""Pre-registered portfolio grid, evaluated independently as paper research."""
+import csv
+from datetime import datetime
+from zoneinfo import ZoneInfo
+import hashlib
+import json
+import pandas as pd
+from pathlib import Path
+import multi_etf_research as multi
+import paper_control_plane_ai as paper
+
+START = "2027-01-05"
+KIND = "PORTFOLIO_GRID_V1"
+ASSETS = (*multi.ASSETS, "25580", "15400")
+
+
+def candidates():
+    return [{"window": window, "max_weight": weight, "top_n": count}
+            for window in (10, 20, 60) for weight in (0.05, 0.10, 0.15)
+            for count in (1, 2, 3)]
+
+
+def run(data, end, history_path=paper.HISTORY):
+    now = datetime.now(ZoneInfo("Asia/Tokyo"))
+    grid = candidates()
+    registry = {"start": START, "assets": list(ASSETS), "grid": grid,
+                "total_allocation_cap": 0.30, "one_way_cost": multi.COST,
+                "model": "previous_close_momentum_next_open_integer_lots"}
+    digest = hashlib.sha256(json.dumps(registry, sort_keys=True).encode()).hexdigest()
+    history_path = Path(history_path)
+    old = [paper.decode_payload(r[3]) for r in paper.read_history(history_path)
+           if len(r) >= 4 and r[0] == KIND]
+    if old and any(not r or r.get("registry_sha256") != digest for r in old):
+        raise RuntimeError("Portfolio registry changed")
+    if not old and now.date().isoformat() >= START:
+        raise RuntimeError("Portfolio registration deadline passed")
+    results = []
+    for candidate in grid:
+        result = multi.simulate(data, end, ASSETS, START, True, **candidate)
+        results.append({"candidate": candidate, "results": result})
+    report = {"registry_sha256": digest, "registry": registry,
+              "as_of": end, "real_money": False, "official_eligible": False,
+              "status": "ACCUMULATING", "candidates": results}
+    if old and old[-1] == report:
+        return report
+    with history_path.open("a", encoding="utf-8", newline="") as stream:
+        csv.writer(stream, lineterminator="\n").writerow(
+            [KIND, end, now.isoformat(), paper.encode_payload(report)])
+    return report

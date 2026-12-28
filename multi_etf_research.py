@@ -15,7 +15,8 @@ MAX_WEIGHT = 0.15
 COST = 0.001
 
 
-def simulate(data, end, assets=ASSETS, start=START, integer_lots=False):
+def simulate(data, end, assets=ASSETS, start=START, integer_lots=False,
+             window=WINDOW, max_weight=MAX_WEIGHT, top_n=1):
     data = data.copy()
     data["Code"] = data["Code"].astype(str)
     data = data[data.Code.isin(assets) & (data.Date <= end)]
@@ -44,15 +45,16 @@ def simulate(data, end, assets=ASSETS, start=START, integer_lots=False):
         peak = cash
         drawdown = 0.0
         wins = losses = days = 0
-        for i in range(WINDOW, len(close)):
+        for i in range(window, len(close)):
             if close.index[i] < start:
                 continue
-            momentum = close.iloc[i-1] / close.iloc[i-WINDOW] - 1
+            momentum = close.iloc[i-1] / close.iloc[i-window] - 1
             eligible = sorted((c for c in universe if momentum[c] > 0),
                               key=lambda c: (-momentum[c], c))
-            chosen = eligible[:1]
+            chosen = eligible[:top_n]
             equity = cash + sum(holdings[c] * opened.iloc[i][c] for c in assets)
-            desired = {c: equity * MAX_WEIGHT / opened.iloc[i][c] if c in chosen else 0.0 for c in assets}
+            weight = min(max_weight, 0.30 / max(1, len(chosen)))
+            desired = {c: equity * weight / opened.iloc[i][c] if c in chosen else 0.0 for c in assets}
             if integer_lots:
                 lots = {"13210": 10, "13060": 10, "14750": 10, "25580": 1, "15400": 1}
                 desired = {c: int(q / lots[c]) * lots[c] for c, q in desired.items()}
@@ -122,6 +124,8 @@ def run_expanded(prices_path=paper.PRICES, history_path=paper.HISTORY):
               "model": "INTEGER_LOTS_OPEN_WITH_ONE_WAY_COST",
               "real_money": False, "official_eligible": False,
               "results": simulate(data, end, assets, start, True)}
+    from portfolio_candidate_research import run as run_grid
+    run_grid(data, end, history_path)
     if old and paper.decode_payload(old[-1][3]) == report:
         return report
     with history_path.open("a", encoding="utf-8", newline="") as stream:
