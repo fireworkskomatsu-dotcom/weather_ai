@@ -28,7 +28,11 @@ class PaperGateway:
         holdings = {}
         reserved_cash = 0
         reserved_holdings = {}
+        fill_ids = set()
         for order in self.orders.values():
+            if fill_ids.intersection(order["fills"]):
+                return False
+            fill_ids.update(order["fills"])
             symbol, side, quantity, limit = order["request"]
             if symbol not in LOTS or side not in {"BUY", "SELL"} or quantity <= 0:
                 return False
@@ -87,6 +91,8 @@ class PaperGateway:
         if not isinstance(fill_id, str) or not fill_id.strip():
             raise ValueError("Missing paper fill identifier")
         order = self.orders[order_id]
+        if any(fill_id in other["fills"] for key, other in self.orders.items() if key != order_id):
+            raise ValueError("Duplicate fill identifier across orders")
         if fill_id in order["fills"]:
             if order["fills"][fill_id] != (quantity, price_yen):
                 raise ValueError("Conflicting fill ID")
