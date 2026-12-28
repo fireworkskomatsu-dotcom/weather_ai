@@ -50,6 +50,12 @@ def run(data, end, history_path=paper.HISTORY):
               "as_of": end, "real_money": False, "official_eligible": False,
               "status": "ACCUMULATING", "candidates": results}
     report["selection"] = shortlist(report)
+    all_results = [value for candidate in results for value in candidate["results"].values()]
+    report["execution_audit"] = {
+        "strategy_count": len(all_results),
+        "reconciled_count": sum(value.get("ledger_reconciled") is True for value in all_results),
+        "total_simulated_executions": sum(value.get("execution_count", 0) for value in all_results),
+    }
     previous = old[-1].get("independent_validation") if old else None
     report["independent_validation"] = independent_validation(
         report, previous, data, multi.simulate, ASSETS, now.date().isoformat()
