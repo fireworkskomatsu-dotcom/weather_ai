@@ -46,6 +46,8 @@ def simulate(data, end, assets=ASSETS, start=START, integer_lots=False,
             or not assets or len(set(assets)) != len(assets)
             or (use_gateway and not integer_lots)):
         raise ValueError("Invalid portfolio simulation configuration")
+    if assets[0] != "13210":
+        raise ValueError("Comparison requires 1321 as the first reference asset")
     data = data.copy()
     data["Code"] = data["Code"].astype(str)
     data["Date"] = pd.to_datetime(data["Date"], format="%Y-%m-%d", errors="raise").dt.strftime("%Y-%m-%d")
