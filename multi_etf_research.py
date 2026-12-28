@@ -197,6 +197,9 @@ def run_expanded(prices_path=paper.PRICES, history_path=paper.HISTORY):
     today = now.date().isoformat()
     dates = data.loc[data.Code == ASSETS[0], "Date"]
     end = str((dates[dates <= today] if now.hour >= 16 else dates[dates < today]).max())
+    latest = data[data.Date <= end].groupby("Code")["Date"].max()
+    if any(latest.get(code) != end for code in assets):
+        raise RuntimeError("Expanded ETF prices not synchronized to the finalized target session")
     report = {"start_date": start, "as_of": end, "assets": list(assets),
               "model": "INTEGER_LOTS_OPEN_WITH_ONE_WAY_COST",
               "real_money": False, "official_eligible": False,
