@@ -9,9 +9,9 @@ MAX_DRAWDOWN = 5.0
 
 
 def beats_reference(result):
-    benchmark = result.get("buy_hold_1321_pct")
-    return (isinstance(benchmark, (int, float)) and math.isfinite(benchmark)
-            and result["return_pct"] > max(0, benchmark))
+    references = [result.get("buy_hold_1321_pct"), result.get("fixed_30pct_equal_weight_pct")]
+    return (all(isinstance(value, (int, float)) and math.isfinite(value) for value in references)
+            and result["return_pct"] > max(0, *references))
 
 
 def shortlist(report):
