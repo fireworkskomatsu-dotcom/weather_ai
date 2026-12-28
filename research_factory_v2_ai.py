@@ -9,6 +9,7 @@ import json
 import math
 import statistics
 from datetime import datetime
+from zoneinfo import ZoneInfo
 from pathlib import Path
 from typing import Any
 
@@ -128,8 +129,8 @@ def stability(rows: list[dict[str, Any]]) -> dict[str, Any]:
     return {"positive_blocks": positive, "required": MIN_POSITIVE_BLOCKS, "blocks": blocks}
 
 
-def build_report(data: pd.DataFrame) -> dict[str, Any]:
-    records = walk.evaluate(data)
+def build_report(data: pd.DataFrame, end_date=None) -> dict[str, Any]:
+    records = walk.evaluate(data, end_date=end_date)
     development_count = sum(row["decision_date"] <= FROZEN_DEVELOPMENT_END for row in records)
     development_base = records[:development_count]
     holdout_base = records[development_count:]
@@ -148,7 +149,7 @@ def build_report(data: pd.DataFrame) -> dict[str, Any]:
                 if item["development"]["mean_95pct_lower_bound"] is not None]
     selected = max(
         eligible,
-        key=lambda item: (item["development"]["mean_95pct_lower_bound"] or -999, item["development"]["average_net_pct"] or -999),
+        key=lambda item: (item["development"]["mean_95pct_lower_bound"], item["development"]["average_net_pct"]),
     ) if eligible else None
     holdout = selected["holdout"] if selected else {}
     stable = selected["holdout_stability"] if selected else {}
@@ -163,7 +164,8 @@ def build_report(data: pd.DataFrame) -> dict[str, Any]:
     promoted = all(checks.values())
     buy_hold = (holdout_base[-1]["exit_price"] / holdout_base[0]["entry_price"] - 1) * 100 if holdout_base else None
     report = {
-        "schema_version": 4,
+        "schema_version": 5,
+        "evaluation_end_date": end_date,
         "generated_at": datetime.now().astimezone().isoformat(timespec="seconds"),
         "scope": "RESEARCH_FACTORY_ONLY",
         "official_eligible": False,
@@ -207,7 +209,13 @@ def append_public(report: dict[str, Any], history_path: Path) -> bool:
 
 def run(prices_path: Path = PRICES, history_path: Path = HISTORY, report_path: Path | None = REPORT) -> dict[str, Any]:
     data = pd.read_csv(prices_path, dtype={"Code": str})
-    report = build_report(data)
+    now = datetime.now(ZoneInfo("Asia/Tokyo"))
+    today = now.date().isoformat()
+    dates = data.loc[data["Code"] == walk.TARGET_CODE, "Date"].astype(str)
+    completed = dates[dates <= today] if now.hour >= 16 else dates[dates < today]
+    if completed.empty:
+        raise RuntimeError("No completed target session")
+    report = build_report(data, end_date=str(completed.max()))
     if report_path is not None:
         report_path.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     append_public(report, history_path)
