@@ -116,6 +116,25 @@
       <div class="meta" id="shadow-summary">並行仮想検証を確認中</div>
     </section>
 
+    <section class="operator" aria-label="仮想口座の戦績">
+      <h2>仮想口座の戦績</h2>
+      <div class="operator-grid">
+        <div class="operator-item"><span>評価損益</span><strong id="paper-total">確認中</strong></div>
+        <div class="operator-item"><span>勝率・決済数</span><strong id="paper-winrate">確認中</strong></div>
+        <div class="operator-item"><span>1321買い持ち</span><strong id="paper-hold">確認中</strong></div>
+        <div class="operator-item"><span>買い持ちとの差</span><strong id="paper-excess">確認中</strong></div>
+      </div>
+      <p class="meta" id="paper-period">集計期間を確認中</p>
+      <h3>仮想約定履歴</h3>
+      <div style="overflow-x:auto">
+        <table style="width:100%;text-align:left;border-collapse:collapse">
+          <thead><tr><th>日付</th><th>売買</th><th>価格</th><th>口数</th><th>決済損益</th></tr></thead>
+          <tbody id="paper-trades"><tr><td colspan="5">確認中</td></tr></tbody>
+        </table>
+      </div>
+      <p class="meta">仮想約定・コスト込み。買い持ちは同期間の価格騰落率。</p>
+    </section>
+
     <details class="technical">
       <summary>AI・開発者用の詳細を見る（通常は開かなくて大丈夫です）</summary>
       <div class="technical-body">
@@ -486,6 +505,44 @@
           const quality = control.data_quality || {};
           const reconciliation = control.reconciliation || {};
           const benchmark = control.benchmark || {};
+          const signed = (v, suffix) => typeof v === "number" && Number.isFinite(v)
+            ? `${v > 0 ? "+" : ""}${v.toFixed(2)}${suffix}` : "—";
+          const count = Number(paper.closed_trades || 0);
+          text("paper-total", signed(benchmark.paper_strategy_pct, "%"));
+          text("paper-winrate", count ? `${(100 * paper.wins / count).toFixed(1)}%（${count}件）` : "決済なし");
+          text("paper-hold", signed(benchmark.buy_and_hold_pct, "%"));
+          text("paper-excess", signed(benchmark.excess_vs_buy_hold_pct, "ポイント"));
+          const days = new Map();
+          for (const line of controlRows) {
+            try {
+              const f = line.split(",");
+              const x = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(f[4].replace(/-/g, "+").replace(/_/g, "/")), c => c.charCodeAt(0))));
+              if (x.schema_version === control.schema_version && x.target_date <= control.target_date) days.set(x.target_date, x);
+            } catch (_) { /* Ignore unreadable historical rows. */ }
+          }
+          const dates = [...days.keys()].sort();
+          text("paper-period", `${dates[0] || "—"} ～ ${control.target_date}／確定損益 ${yen(paper.realized_pnl)}／${paper.wins || 0}勝 ${paper.losses || 0}敗`);
+          const body = document.getElementById("paper-trades");
+          body.replaceChildren();
+          for (const day of dates.reverse()) {
+            const fill = days.get(day).execution?.fill;
+            if (!fill || fill.status !== "FILLED") continue;
+            const tr = document.createElement("tr");
+            for (const value of [fill.fill_date || day, fill.side === "BUY" ? "買い" : "売り", yen(fill.price), fill.qty ?? "—", fill.pnl == null ? "—" : yen(fill.pnl)]) {
+              const td = document.createElement("td");
+              td.style.padding = "9px 4px";
+              td.style.borderBottom = "1px solid var(--line)";
+              td.textContent = value;
+              tr.append(td);
+            }
+            body.append(tr);
+          }
+          if (!body.children.length) {
+            const tr = body.insertRow();
+            const td = tr.insertCell();
+            td.colSpan = 5;
+            td.textContent = "約定記録はまだありません";
+          }
           const governance = control.strategy_governance || {};
           text("control-status", "10機能稼働");
           text("control-regime", (control.regime || {}).state || "蓄積中");
