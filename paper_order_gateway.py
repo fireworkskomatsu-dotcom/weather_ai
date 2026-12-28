@@ -1,0 +1,67 @@
+"""Offline order lifecycle simulator. No broker transport or credentials."""
+from dataclasses import dataclass, field
+
+
+LOTS = {"1321": 10, "1306": 10, "1475": 10, "2558": 1, "1540": 1}
+
+
+@dataclass
+class PaperGateway:
+    cash: int = 500000
+    holdings: dict = field(default_factory=dict)
+    orders: dict = field(default_factory=dict)
+    stopped: bool = False
+
+    def submit(self, order_id, symbol, side, quantity, limit_yen):
+        if order_id in self.orders:
+            old = self.orders[order_id]
+            if old["request"] != (symbol, side, quantity, limit_yen):
+                raise ValueError("Conflicting order ID")
+            return old.copy()
+        if self.stopped:
+            raise ValueError("Paper gateway stopped")
+        if (symbol not in LOTS or side not in {"BUY", "SELL"}
+                or type(quantity) is not int or quantity <= 0 or quantity % LOTS[symbol]
+                or type(limit_yen) is not int or limit_yen <= 0):
+            raise ValueError("Invalid paper order")
+        reserved_cash = sum(o["remaining"] * o["request"][3] for o in self.orders.values()
+                            if o["status"] == "OPEN" and o["request"][1] == "BUY")
+        reserved_qty = sum(o["remaining"] for o in self.orders.values()
+                           if o["status"] == "OPEN" and o["request"][:2] == (symbol, "SELL"))
+        if side == "BUY" and quantity * limit_yen > self.cash - reserved_cash:
+            raise ValueError("Insufficient available cash")
+        if side == "SELL" and quantity > self.holdings.get(symbol, 0) - reserved_qty:
+            raise ValueError("Insufficient available holdings")
+        self.orders[order_id] = {"request": (symbol, side, quantity, limit_yen),
+                                 "remaining": quantity, "status": "OPEN", "fills": {}}
+        return self.orders[order_id].copy()
+
+    def fill(self, order_id, fill_id, quantity, price_yen):
+        order = self.orders[order_id]
+        if fill_id in order["fills"]:
+            if order["fills"][fill_id] != (quantity, price_yen):
+                raise ValueError("Conflicting fill ID")
+            return
+        symbol, side, _, limit = order["request"]
+        if (self.stopped or order["status"] != "OPEN" or type(quantity) is not int
+                or not 0 < quantity <= order["remaining"] or type(price_yen) is not int
+                or price_yen <= 0 or (side == "BUY" and price_yen > limit)
+                or (side == "SELL" and price_yen < limit)):
+            raise ValueError("Invalid simulated fill")
+        sign = 1 if side == "BUY" else -1
+        self.cash -= sign * quantity * price_yen
+        self.holdings[symbol] = self.holdings.get(symbol, 0) + sign * quantity
+        order["remaining"] -= quantity
+        order["fills"][fill_id] = (quantity, price_yen)
+        if order["remaining"] == 0:
+            order["status"] = "FILLED"
+
+    def cancel(self, order_id):
+        order = self.orders[order_id]
+        if order["status"] == "OPEN":
+            order["status"] = "CANCELLED"
+
+    def stop(self):
+        self.stopped = True
+        for order_id in self.orders:
+            self.cancel(order_id)
