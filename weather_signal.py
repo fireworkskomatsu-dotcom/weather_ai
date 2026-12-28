@@ -572,4 +572,10 @@ try:
 except Exception as error:
     print(f"ALLOCATION_RESEARCH_PROTECTED: {type(error).__name__}: {error}")
 
+try:
+    from multi_etf_research import run as run_multi_etf
+    run_multi_etf()
+except Exception as error:
+    print(f"MULTI_ETF_PROTECTED: {type(error).__name__}: {error}")
+
 print(text)

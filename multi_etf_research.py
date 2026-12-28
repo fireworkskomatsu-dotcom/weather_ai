@@ -1,0 +1,96 @@
+"""Prospective long-only ETF allocation comparison, research simulation."""
+import csv
+from datetime import datetime
+from zoneinfo import ZoneInfo
+from pathlib import Path
+import pandas as pd
+import paper_control_plane_ai as paper
+from split_1321 import comparable_price
+
+START = "2026-12-29"
+ASSETS = ("13210", "13060", "14750")
+KIND = "MULTI_ETF_RESEARCH_V1"
+WINDOW = 20
+MAX_WEIGHT = 0.15
+COST = 0.001
+
+
+def simulate(data, end):
+    data = data.copy()
+    data["Code"] = data["Code"].astype(str)
+    data = data[data.Code.isin(ASSETS) & (data.Date <= end)]
+    if data.duplicated(["Date", "Code"]).any():
+        raise ValueError("Duplicate ETF prices")
+    for col in ("O", "C"):
+        data[col] = [comparable_price(d, v) if c == "13210" else v
+                     for d, c, v in data[["Date", "Code", col]].itertuples(index=False, name=None)]
+    close = data.pivot(index="Date", columns="Code", values="C").sort_index()
+    opened = data.pivot(index="Date", columns="Code", values="O").sort_index()
+    if set(close.columns) != set(ASSETS):
+        raise ValueError("Incomplete ETF sessions")
+    # Use only the common historical warm-up, but reject missing sessions
+    # once the prospective comparison starts.
+    if close.loc[START:].isna().any().any() or opened.loc[START:].isna().any().any():
+        raise ValueError("Incomplete prospective ETF sessions")
+    common = close.dropna().index.intersection(opened.dropna().index)
+    close, opened = close.loc[common], opened.loc[common]
+    if not ((close > 0).all().all() and (opened > 0).all().all()):
+        raise ValueError("Invalid ETF price")
+    results = {}
+    for name, universe in (("1321_only", ASSETS[:1]), ("multi_etf", ASSETS)):
+        cash = paper.INITIAL_CASH
+        holdings = {c: 0.0 for c in ASSETS}
+        previous = cash
+        peak = cash
+        drawdown = 0.0
+        wins = losses = days = 0
+        for i in range(WINDOW, len(close)):
+            if close.index[i] < START:
+                continue
+            momentum = close.iloc[i-1] / close.iloc[i-WINDOW] - 1
+            eligible = sorted((c for c in universe if momentum[c] > 0),
+                              key=lambda c: (-momentum[c], c))
+            chosen = eligible[:1]
+            equity = cash + sum(holdings[c] * opened.iloc[i][c] for c in ASSETS)
+            desired = {c: equity * MAX_WEIGHT / opened.iloc[i][c] if c in chosen else 0.0 for c in ASSETS}
+            for c in ASSETS:
+                delta = desired[c] - holdings[c]
+                cash -= delta * opened.iloc[i][c] + abs(delta) * opened.iloc[i][c] * COST
+                holdings[c] = desired[c]
+            value = cash + sum(holdings[c] * close.iloc[i][c] for c in ASSETS)
+            wins += value > previous + 0.005
+            losses += value < previous - 0.005
+            days += 1
+            peak = max(peak, value)
+            drawdown = max(drawdown, 100 * (1 - value / peak))
+            previous = value
+        results[name] = {"sessions": days, "return_pct": round((previous / paper.INITIAL_CASH - 1)*100, 4),
+                         "positive_days": wins, "negative_days": losses,
+                         "daily_win_rate_pct": round(100*wins/(wins+losses), 2) if wins+losses else None,
+                         "max_drawdown_pct": round(drawdown, 4)}
+    return results
+
+
+def run(prices_path=paper.PRICES, history_path=paper.HISTORY):
+    now = datetime.now(ZoneInfo("Asia/Tokyo"))
+    data = pd.read_csv(prices_path, dtype={"Code": str})
+    dates = data.loc[data.Code == ASSETS[0], "Date"]
+    today = now.date().isoformat()
+    eligible = dates[dates <= today] if now.hour >= 16 else dates[dates < today]
+    if eligible.empty:
+        return None
+    end = str(eligible.max())
+    history_path = Path(history_path)
+    old = [r for r in paper.read_history(history_path) if r and r[0] == KIND]
+    if not old and today >= START:
+        raise RuntimeError("Prospective registration deadline missed")
+    report = {"start_date": START, "as_of": end, "assets": list(ASSETS),
+              "window": WINDOW, "maximum_allocation": MAX_WEIGHT, "one_way_cost": COST,
+              "model": "FRACTIONAL_NOTIONAL_DAILY_REBALANCE",
+              "real_money": False, "official_eligible": False,
+              "results": simulate(data, end)}
+    if old and paper.decode_payload(old[-1][3]) == report:
+        return report
+    with history_path.open("a", encoding="utf-8", newline="") as stream:
+        csv.writer(stream, lineterminator="\n").writerow([KIND, end, now.isoformat(), paper.encode_payload(report)])
+    return report
