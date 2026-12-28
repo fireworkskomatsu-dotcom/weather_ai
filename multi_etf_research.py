@@ -52,6 +52,8 @@ def simulate(data, end, assets=ASSETS, start=START, integer_lots=False,
         wins = losses = days = 0
         gateway = PaperGateway(cash=int(paper.INITIAL_CASH)*100) if use_gateway else None
         execution_count = 0
+        turnover_yen = 0.0
+        modeled_cost_yen = 0.0
         invested_sessions = 0
         exposure_sum = 0.0
         regime_sessions = {"normal": 0, "defensive": 0}
@@ -86,18 +88,21 @@ def simulate(data, end, assets=ASSETS, start=START, integer_lots=False,
                 desired = {c: int(q / lots[c]) * lots[c] for c, q in desired.items()}
             for c in sorted(assets, key=lambda c: desired[c] - holdings[c]):
                 delta = desired[c] - holdings[c]
+                turnover_yen += abs(delta) * opened.iloc[i][c]
                 if gateway is not None and delta:
                     side = "BUY" if delta > 0 else "SELL"
                     # Integer monetary units are sen here, with modeled cost
                     # included in the simulated settlement price.
                     raw = float(opened.iloc[i][c]) * 100
                     quote = math.ceil(raw*(1+COST)) if delta > 0 else math.floor(raw*(1-COST))
+                    modeled_cost_yen += abs(delta) * abs(quote - raw) / 100
                     order_id = f"{close.index[i]}:{c}"
                     gateway.submit(order_id, c[:4], side, int(abs(delta)), quote)
                     gateway.fill(order_id, order_id, int(abs(delta)), quote)
                     execution_count += 1
                     cash = gateway.cash / 100
                 elif gateway is None:
+                    modeled_cost_yen += abs(delta) * opened.iloc[i][c] * COST
                     cash -= delta * opened.iloc[i][c] + abs(delta) * opened.iloc[i][c] * COST
                 holdings[c] = desired[c]
             value = cash + sum(holdings[c] * close.iloc[i][c] for c in assets)
@@ -115,6 +120,8 @@ def simulate(data, end, assets=ASSETS, start=START, integer_lots=False,
                          "daily_win_rate_pct": round(100*wins/(wins+losses), 2) if wins+losses else None,
                          "max_drawdown_pct": round(drawdown, 4)}
         results[name].update({
+            "turnover_yen": round(turnover_yen, 2),
+            "modeled_execution_cost_yen": round(modeled_cost_yen, 2),
             "positive_monthlike_blocks": sum(
                 math.prod(1+r for r in daily_returns[i:i+20]) > 1
                 for i in range(0, len(daily_returns)-19, 20)
