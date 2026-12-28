@@ -24,16 +24,17 @@ def registry_hash() -> str:
 
 def forward_summary(rows: list[dict[str, Any]]) -> dict[str, Any]:
     directional = [row for row in rows if row["direction"] != "SKIP"]
-    values = [row["net_pct"] for row in directional]
+    values = [row["net_pct"] for row in rows]
     count, mean = len(values), statistics.fmean(values) if values else None
+    directional_count = len(directional)
     # Ten frozen candidates share one promotion gate. 2.576 is the Bonferroni
     # one-sided 5% family-wise critical value for ten simultaneous tests.
     lower = mean - 2.576 * statistics.stdev(values) / math.sqrt(count) if count >= 2 else None
     compounded = 1.0
     for row in rows:
         compounded *= 1 + row["net_pct"] / 100
-    return {"calendar_samples": len(rows), "directional_samples": count,
-            "accuracy_pct": round(sum(row["correct"] for row in directional) / count * 100, 4) if count else None,
+    return {"calendar_samples": len(rows), "directional_samples": directional_count,
+            "accuracy_pct": round(sum(row["correct"] for row in directional) / directional_count * 100, 4) if directional_count else None,
             "average_net_pct": round(mean, 6) if mean is not None else None,
             "familywise_lower_bound": round(lower, 6) if lower is not None else None,
             "compounded_net_pct": round((compounded - 1) * 100, 4)}
@@ -68,7 +69,8 @@ def build_report(data: pd.DataFrame, end_date=None) -> dict[str, Any]:
               "champion_beats_buy_and_hold": buy_hold is not None and (score.get("compounded_net_pct") or 0) > buy_hold,
               "stable_in_four_of_five_blocks": (stable.get("positive_blocks") or 0) >= MIN_POSITIVE_BLOCKS}
     input_sha256 = hashlib.sha256(json.dumps(records, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
-    return {"schema_version": 4, "generated_at": datetime.now().astimezone().isoformat(timespec="seconds"),
+    return {"schema_version": 5, "generated_at": datetime.now().astimezone().isoformat(timespec="seconds"),
+            "mean_return_basis": "ALL_SESSIONS_INCLUDING_EXIT_COSTS",
             "input_sha256": input_sha256,
             "evaluation_end_date": end_date,
             "scope": "PROSPECTIVE_STRATEGY_LEAGUE_ONLY", "official_eligible": False, "real_money": False,
