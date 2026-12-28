@@ -12,9 +12,13 @@ KIND = "PAPER_RECOVERY_V1"
 POLICIES = (("permanent_stop", 0), ("recovery_5", 5), ("recovery_10", 10))
 
 
-def run(prices_path=paper.PRICES, history_path=paper.HISTORY, start=START):
+def run(prices_path=paper.PRICES, history_path=paper.HISTORY, start=START,
+        experimental=False):
+    kind = "PAPER_RECOVERY_V2" if experimental else KIND
+    policies = (("permanent_stop", 0), ("recovery_3_confirm", 3),
+                ("recovery_7_confirm", 7), ("recovery_15_confirm", 15)) if experimental else POLICIES
     history = paper.read_history(history_path)
-    old = [r for r in history if len(r) >= 4 and r[0] == KIND and r[1] == start]
+    old = [r for r in history if len(r) >= 4 and r[0] == kind and r[1] == start]
     now = datetime.now(ZoneInfo("Asia/Tokyo"))
     if not old and start == START and now.date().isoformat() >= START:
         raise RuntimeError("Recovery registration deadline missed")
@@ -27,14 +31,16 @@ def run(prices_path=paper.PRICES, history_path=paper.HISTORY, start=START):
         closes.append(comparable_price(row["date"], row["C"]))
         market[row["date"]] = (i, len(closes) >= 20 and closes[-1] > sum(closes[-20:])/20)
     results = {}
-    for name, wait in POLICIES:
+    for name, wait in policies:
         last_loss = None
         loss_count = 0
         trial_used = False
+        long_streak = 0
 
         def recovery(account, signal, checks):
-            nonlocal last_loss, loss_count, trial_used
+            nonlocal last_loss, loss_count, trial_used, long_streak
             index, trend = market[signal["date"]]
+            long_streak = long_streak + 1 if signal["direction"] == "LONG" else 0
             if account["losses"] > loss_count:
                 last_loss = index
                 loss_count = account["losses"]
@@ -44,6 +50,7 @@ def run(prices_path=paper.PRICES, history_path=paper.HISTORY, start=START):
                 return account["position"] > 0
             allowed = (wait and not trial_used and last_loss is not None
                        and index - last_loss >= wait and trend
+                       and (not experimental or long_streak >= 2)
                        and account["consecutive_losses"] >= 3
                        and checks["side"] == "BUY"
                        and all(v for k,v in checks["checks"].items() if k != "loss_streak_limit_ok"))
@@ -66,11 +73,12 @@ def run(prices_path=paper.PRICES, history_path=paper.HISTORY, start=START):
         results[name] = {"benchmark": last["benchmark"], "closed_trades": count,
                          "win_rate_pct": 100*account["wins"]/count if count else None,
                          "maximum_loss_streak": max(r["paper_account"]["consecutive_losses"] for r in records)}
-    report = {"start": start, "policies": [list(p) for p in POLICIES],
+    report = {"start": start, "policies": [list(p) for p in policies],
+              "required_consecutive_long_signals": 2 if experimental else 1,
               "as_of": max((r[16] for r in forwards), default=None),
               "results": results, "real_money": False, "official_eligible": False}
     if old and paper.decode_payload(old[-1][3]) == report:
         return report
     with Path(history_path).open("a", encoding="utf-8", newline="") as stream:
-        csv.writer(stream, lineterminator="\n").writerow([KIND,start,now.isoformat(),paper.encode_payload(report)])
+        csv.writer(stream, lineterminator="\n").writerow([kind,start,now.isoformat(),paper.encode_payload(report)])
     return report

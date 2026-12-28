@@ -587,6 +587,7 @@ except Exception as error:
 try:
     from paper_recovery_research import run as run_recovery_research
     run_recovery_research()
+    run_recovery_research(experimental=True)
 except Exception as error:
     print(f"PAPER_RECOVERY_PROTECTED: {type(error).__name__}: {error}")
 
