@@ -26,11 +26,20 @@ class PaperGateway:
     def reconcile(self):
         cash = self.initial_cash
         holdings = {}
+        reserved_cash = 0
+        reserved_holdings = {}
         for order in self.orders.values():
             symbol, side, quantity, limit = order["request"]
             if symbol not in LOTS or side not in {"BUY", "SELL"} or quantity <= 0:
                 return False
             sign = 1 if side == "BUY" else -1
+            if order["status"] == "OPEN":
+                if self.stopped:
+                    return False
+                if side == "BUY":
+                    reserved_cash += order["remaining"] * limit
+                else:
+                    reserved_holdings[symbol] = reserved_holdings.get(symbol, 0) + order["remaining"]
             filled = sum(q for q, _ in order["fills"].values())
             if (filled + order["remaining"] != quantity or order["remaining"] < 0
                     or any(q <= 0 or price <= 0 for q,price in order["fills"].values())
@@ -42,7 +51,9 @@ class PaperGateway:
                     return False
                 cash -= sign * q * price
                 holdings[symbol] = holdings.get(symbol, 0) + sign * q
-        return (cash == self.cash
+        return (cash == self.cash and cash >= reserved_cash
+                and all(q >= 0 for q in holdings.values())
+                and all(q <= holdings.get(c,0) for c,q in reserved_holdings.items())
                 and {k:v for k,v in holdings.items() if v} ==
                     {k:v for k,v in self.holdings.items() if v})
 
