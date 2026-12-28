@@ -322,7 +322,7 @@ target_bar_final = (
 )
 data_status = (
     "STALE_DATA"
-    if data_age_days > 3
+    if data_age_days > 3 or (data_age_days < 0 and not isolated_test)
     else "INTRADAY_UNFINALIZED"
     if not target_bar_final
     else "FRESH"
