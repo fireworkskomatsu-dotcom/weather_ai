@@ -140,6 +140,7 @@
       <p id="multi-etf-period" class="meta">確認中</p>
       <p id="portfolio-selection-summary" class="meta">戦略選別を確認中</p>
       <p id="portfolio-health" class="meta">研究処理状態を確認中</p>
+      <p id="portfolio-audit" class="meta">仮想口座の照合状態を確認中</p>
       <div style="overflow-x:auto"><table style="width:100%;text-align:left">
         <thead><tr><th>仮想戦略</th><th>日次勝率</th><th>決済勝率</th><th>決済数</th><th>収益率</th><th>最大下落率</th></tr></thead>
         <tbody id="multi-etf-results"><tr><td colspan="6">集計待ち</td></tr></tbody>
@@ -361,6 +362,10 @@
         const eligible = grid.selection?.eligible_count ?? 0;
         const locked = grid.independent_validation?.locked;
         const validation = grid.independent_validation || {};
+        const audit = grid.execution_audit;
+        text("portfolio-audit", audit
+          ? `残高照合 ${audit.reconciled_count}/${audit.strategy_count}戦略 ／ 仮想約定 ${audit.total_simulated_executions}件`
+          : "残高照合の集計待ち");
         const state = validation.status === "RESEARCH_PASS" ? "研究合格"
           : validation.status === "RESEARCH_REJECTED" ? "不合格"
           : locked ? "検証中 "+locked.start_date : "候補待ち";
