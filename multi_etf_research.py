@@ -57,6 +57,7 @@ def simulate(data, end, assets=ASSETS, start=START, integer_lots=False,
         regime_sessions = {"normal": 0, "defensive": 0}
         first_open = None
         first_prices = None
+        daily_returns = []
         for i in range(max(window,60) if adaptive else window, len(close)):
             if close.index[i] < start:
                 continue
@@ -104,6 +105,7 @@ def simulate(data, end, assets=ASSETS, start=START, integer_lots=False,
             exposure_sum += 100 * (value - cash) / value if value > 0 else 0
             wins += value > previous + 0.005
             losses += value < previous - 0.005
+            daily_returns.append(value / previous - 1)
             days += 1
             peak = max(peak, value)
             drawdown = max(drawdown, 100 * (1 - value / peak))
@@ -113,6 +115,11 @@ def simulate(data, end, assets=ASSETS, start=START, integer_lots=False,
                          "daily_win_rate_pct": round(100*wins/(wins+losses), 2) if wins+losses else None,
                          "max_drawdown_pct": round(drawdown, 4)}
         results[name].update({
+            "positive_monthlike_blocks": sum(
+                math.prod(1+r for r in daily_returns[i:i+20]) > 1
+                for i in range(0, len(daily_returns)-19, 20)
+            ),
+            "complete_20_session_blocks": len(daily_returns)//20,
             "invested_sessions": invested_sessions,
             "invested_session_pct": round(100*invested_sessions/days, 2) if days else None,
             "average_exposure_pct": round(exposure_sum/days, 2) if days else None,
