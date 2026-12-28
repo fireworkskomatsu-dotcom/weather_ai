@@ -122,6 +122,8 @@ class PaperGateway:
 
     def save(self, path):
         """Atomically save an offline simulation checkpoint."""
+        if not self.reconcile():
+            raise ValueError("Cannot save inconsistent paper ledger")
         path = Path(path)
         payload = {"cash": self.cash, "holdings": self.holdings,
                    "orders": self.orders, "stopped": self.stopped,
