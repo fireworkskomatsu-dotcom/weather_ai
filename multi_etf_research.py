@@ -144,6 +144,11 @@ def simulate(data, end, assets=ASSETS, start=START, integer_lots=False,
                     maximum_loss_streak = max(maximum_loss_streak, loss_streak)
                     position_cashflows[c] = 0.0
                 holdings[c] = desired[c]
+            if gateway is not None and (
+                gateway.cash != round(cash * 100)
+                or any(gateway.holdings.get(c[:4], 0) != holdings[c] for c in assets)
+            ):
+                raise RuntimeError("Portfolio and execution account diverged")
             value = cash + sum(holdings[c] * close.iloc[i][c] for c in assets)
             invested_sessions += any(q > 0 for q in holdings.values())
             exposure_sum += 100 * (value - cash) / value if value > 0 else 0
