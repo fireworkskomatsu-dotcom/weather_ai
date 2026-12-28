@@ -33,7 +33,7 @@
   },
   {
     "name": "VIX",
-    "price": 15.6,
+    "price": 15.43,
     "change": "-",
     "ma25": "-",
     "ma200": "-",
@@ -42,15 +42,15 @@
   {
     "name": "USDJPY",
     "price": 162.73,
-    "change": 0.64,
+    "change": 0.65,
     "ma25": "-",
     "ma200": "-",
     "rsi": "-"
   },
   {
     "name": "BTC",
-    "price": 48661.86,
-    "change": -1.07,
+    "price": 48718.76,
+    "change": -0.95,
     "ma25": "-",
     "ma200": "-",
     "rsi": "-"
