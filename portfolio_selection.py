@@ -5,6 +5,7 @@ import pandas as pd
 
 MIN_SESSIONS = 90
 MIN_EXECUTIONS = 30
+MIN_COMPLETED_POSITIONS = 10
 MAX_DRAWDOWN = 5.0
 
 
@@ -29,6 +30,7 @@ def shortlist(report):
             checks = {
                 "sample_size": result["sessions"] >= MIN_SESSIONS,
                 "execution_count": result.get("execution_count", 0) >= MIN_EXECUTIONS,
+                "completed_positions": result.get("completed_positions", 0) >= MIN_COMPLETED_POSITIONS,
                 "ledger": result.get("ledger_reconciled") is True,
                 "positive_return": math.isfinite(result["return_pct"]) and result["return_pct"] > 0,
                 "beats_reference": beats_reference(result),
@@ -52,6 +54,7 @@ def shortlist(report):
             "evaluated_count": evaluated, "failed_check_counts": failed_checks,
             "eligible_count": len(rows), "leader": rows[0] if rows else None,
             "minimum_sessions": MIN_SESSIONS, "minimum_executions": MIN_EXECUTIONS,
+            "minimum_completed_positions": MIN_COMPLETED_POSITIONS,
             "maximum_drawdown_pct": MAX_DRAWDOWN,
             "minimum_positive_block_fraction": 0.75,
             "independent_future_validation_required": True,
@@ -76,7 +79,9 @@ def independent_validation(report, previous, data, simulator, assets, today):
                   "start_date": (pd.Timestamp(today) + timedelta(days=1)).date().isoformat()}
     result = simulator(data, report["as_of"], assets, locked["start_date"], True,
                        use_gateway=True, **locked["candidate"])[locked["universe"]]
-    mature = result["sessions"] >= 90 and result.get("execution_count", 0) >= 30
+    mature = (result["sessions"] >= MIN_SESSIONS
+              and result.get("execution_count", 0) >= MIN_EXECUTIONS
+              and result.get("completed_positions", 0) >= MIN_COMPLETED_POSITIONS)
     passed = (mature and result.get("ledger_reconciled") is True
               and beats_reference(result) and stable_blocks(result)
               and result["max_drawdown_pct"] <= MAX_DRAWDOWN)
