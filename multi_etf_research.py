@@ -4,6 +4,7 @@ from datetime import datetime
 from zoneinfo import ZoneInfo
 from pathlib import Path
 import pandas as pd
+import numpy as np
 import paper_control_plane_ai as paper
 from split_1321 import comparable_price
 from paper_order_gateway import PaperGateway
@@ -61,8 +62,8 @@ def simulate(data, end, assets=ASSETS, start=START, integer_lots=False,
     required_warmup = max(window, 60) if adaptive else window
     if len(close.loc[close.index < start]) < required_warmup and len(close.loc[start:]):
         raise ValueError("Insufficient pre-registration warmup history")
-    if not (close.applymap(math.isfinite).all().all()
-            and opened.applymap(math.isfinite).all().all()
+    if not (np.isfinite(close.to_numpy(dtype=float)).all()
+            and np.isfinite(opened.to_numpy(dtype=float)).all()
             and (close > 0).all().all() and (opened > 0).all().all()):
         raise ValueError("Invalid ETF price")
     results = {}
