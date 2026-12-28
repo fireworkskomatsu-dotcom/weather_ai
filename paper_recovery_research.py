@@ -1,0 +1,76 @@
+"""Isolated prospective comparison of loss-streak recovery policies."""
+import csv
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from datetime import datetime
+from zoneinfo import ZoneInfo
+import paper_control_plane_ai as paper
+from split_1321 import comparable_price
+
+START = "2027-01-05"
+KIND = "PAPER_RECOVERY_V1"
+POLICIES = (("permanent_stop", 0), ("recovery_5", 5), ("recovery_10", 10))
+
+
+def run(prices_path=paper.PRICES, history_path=paper.HISTORY, start=START):
+    history = paper.read_history(history_path)
+    old = [r for r in history if len(r) >= 4 and r[0] == KIND and r[1] == start]
+    now = datetime.now(ZoneInfo("Asia/Tokyo"))
+    if not old and start == START and now.date().isoformat() >= START:
+        raise RuntimeError("Recovery registration deadline missed")
+    forwards = [r for r in history if len(r) >= 19 and r[0] == "FORWARD_V1"
+                and r[13] == "FRESH" and r[16] >= start]
+    prices, anomalies = paper.price_rows(prices_path)
+    market = {}
+    closes = []
+    for i, row in enumerate(prices):
+        closes.append(comparable_price(row["date"], row["C"]))
+        market[row["date"]] = (i, len(closes) >= 20 and closes[-1] > sum(closes[-20:])/20)
+    results = {}
+    for name, wait in POLICIES:
+        last_loss = None
+        loss_count = 0
+        trial_used = False
+
+        def recovery(account, signal, checks):
+            nonlocal last_loss, loss_count, trial_used
+            index, trend = market[signal["date"]]
+            if account["losses"] > loss_count:
+                last_loss = index
+                loss_count = account["losses"]
+                trial_used = False
+            # Permit a risk-reducing exit from a trial position.
+            if wait and checks["side"] == "SELL":
+                return account["position"] > 0
+            allowed = (wait and not trial_used and last_loss is not None
+                       and index - last_loss >= wait and trend
+                       and account["consecutive_losses"] >= 3
+                       and checks["side"] == "BUY"
+                       and all(v for k,v in checks["checks"].items() if k != "loss_streak_limit_ok"))
+            if allowed:
+                trial_used = True
+            return bool(allowed)
+
+        if not forwards or anomalies:
+            continue
+        with TemporaryDirectory() as folder:
+            path = Path(folder)/"history.csv"
+            with path.open("w", newline="", encoding="utf-8") as stream:
+                csv.writer(stream).writerows(forwards)
+            records = paper.process(prices_path, path, recovery_filter=recovery if wait else None)
+        if not records:
+            continue
+        last = records[-1]
+        account = last["paper_account"]
+        count = account["closed_trades"]
+        results[name] = {"benchmark": last["benchmark"], "closed_trades": count,
+                         "win_rate_pct": 100*account["wins"]/count if count else None,
+                         "maximum_loss_streak": max(r["paper_account"]["consecutive_losses"] for r in records)}
+    report = {"start": start, "policies": [list(p) for p in POLICIES],
+              "as_of": max((r[16] for r in forwards), default=None),
+              "results": results, "real_money": False, "official_eligible": False}
+    if old and paper.decode_payload(old[-1][3]) == report:
+        return report
+    with Path(history_path).open("a", encoding="utf-8", newline="") as stream:
+        csv.writer(stream, lineterminator="\n").writerow([KIND,start,now.isoformat(),paper.encode_payload(report)])
+    return report

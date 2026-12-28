@@ -316,6 +316,7 @@ def process(
     challenger_path: Path = CHALLENGER,
     now: str | None = None,
     entry_filter=None,
+    recovery_filter=None,
 ) -> list[dict[str, Any]]:
     prices, anomalies = price_rows(prices_path)
     history = read_history(history_path)
@@ -365,6 +366,13 @@ def process(
         account["peak_equity"] = max(account["peak_equity"], account["equity"])
         account["last_processed_date"] = target_date
         pretrade = pretrade_checks(account, signal, anomalies)
+        if recovery_filter is not None:
+            # Only the isolated research caller can grant a single trial
+            # entry after a loss-streak stop. Every other check remains required.
+            recovery_allowed = recovery_filter(account, signal, pretrade)
+            if recovery_allowed and pretrade["side"] in {"BUY", "SELL"}:
+                pretrade["checks"]["loss_streak_limit_ok"] = True
+                pretrade["passed"] = all(pretrade["checks"].values())
         if entry_filter is not None:
             allowed = entry_filter(account, signal)
             if pretrade["side"] == "BUY" and not allowed:

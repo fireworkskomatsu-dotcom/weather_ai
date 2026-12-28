@@ -584,4 +584,10 @@ try:
 except Exception as error:
     print(f"MULTI_ETF_EXPANDED_PROTECTED: {type(error).__name__}: {error}")
 
+try:
+    from paper_recovery_research import run as run_recovery_research
+    run_recovery_research()
+except Exception as error:
+    print(f"PAPER_RECOVERY_PROTECTED: {type(error).__name__}: {error}")
+
 print(text)
