@@ -68,7 +68,9 @@ def independent_validation(report, previous, data, simulator, assets, today):
         return previous
     rejected = list((previous or {}).get("rejected_candidates", []))
     if previous and previous.get("status") == "RESEARCH_REJECTED":
-        rejected.append(previous["locked"])
+        rejected.append({**previous["locked"],
+                         "rejected_as_of": previous.get("evaluated_as_of"),
+                         "rejection_reason": previous.get("rejection_reason")})
         previous = None
     if previous and previous.get("locked"):
         locked = previous["locked"]
