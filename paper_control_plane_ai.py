@@ -325,6 +325,15 @@ def process(
     first_date = min(signals, default="")
     last_date = max(signals, default="")
 
+    # A missing target session must not move a pending order to a later open.
+    if first_date and last_date and prices_path.exists():
+        with prices_path.open(encoding="utf-8", newline="") as stream:
+            reference_dates = {row["Date"] for row in csv.DictReader(stream)
+                               if row["Code"] in {"1306", "13060"}
+                               and first_date <= row["Date"] <= last_date}
+        if reference_dates - {row["date"] for row in prices}:
+            anomalies.append("MISSING_TARGET_SESSION")
+
     for row in prices:
         target_date = row["date"]
         if not first_date <= target_date <= last_date or target_date <= (account["last_processed_date"] or ""):
