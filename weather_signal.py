@@ -578,4 +578,10 @@ try:
 except Exception as error:
     print(f"MULTI_ETF_PROTECTED: {type(error).__name__}: {error}")
 
+try:
+    from multi_etf_research import run_expanded
+    run_expanded()
+except Exception as error:
+    print(f"MULTI_ETF_EXPANDED_PROTECTED: {type(error).__name__}: {error}")
+
 print(text)

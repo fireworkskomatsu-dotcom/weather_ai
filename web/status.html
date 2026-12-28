@@ -135,6 +135,15 @@
       <p class="meta">仮想約定・コスト込み。買い持ちは同期間の価格騰落率。</p>
     </section>
 
+    <section class="operator">
+      <h2>1321専用と複数ETFの比較</h2>
+      <p id="multi-etf-period" class="meta">確認中</p>
+      <div style="overflow-x:auto"><table style="width:100%;text-align:left">
+        <thead><tr><th>仮想戦略</th><th>日次勝率</th><th>収益率</th><th>最大下落率</th></tr></thead>
+        <tbody id="multi-etf-results"><tr><td colspan="4">集計待ち</td></tr></tbody>
+      </table></div>
+      <p class="meta">同一条件での研究比較。日次勝率は損益が動いた日のうちプラスの日の割合。実資金未使用。</p>
+    </section>
     <details class="technical">
       <summary>AI・開発者用の詳細を見る（通常は開かなくて大丈夫です）</summary>
       <div class="technical-body">
@@ -338,6 +347,20 @@
       const strategyWeight = value(9);
       const weatherText = value(10);
       const historyText = value(11);
+      try {
+        const lines = historyText.split(/\r?\n/);
+        const row = ([...lines].reverse().find(r => r.startsWith("MULTI_ETF_RESEARCH_V2,"))
+          || [...lines].reverse().find(r => r.startsWith("MULTI_ETF_RESEARCH_V1,"))).split(",");
+        const model = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(row[3].replace(/-/g,"+").replace(/_/g,"/")),c=>c.charCodeAt(0))));
+        const body = document.getElementById("multi-etf-results");
+        body.replaceChildren();
+        for (const [key, label] of [["1321_only","1321専用"],["multi_etf","複数ETF"]]) {
+          const s = model.results[key];
+          const tr = body.insertRow();
+          for (const v of [label,s.sessions && s.daily_win_rate_pct != null ? s.daily_win_rate_pct+"%" : "—",s.sessions ? s.return_pct+"%" : "—",s.sessions ? s.max_drawdown_pct+"%" : "—"]) tr.insertCell().textContent=v;
+        }
+        text("multi-etf-period", model.start_date+" 開始／"+model.results["1321_only"].sessions+"取引日／対象 "+model.assets.map(c=>c.slice(0,4)).join("・"));
+      } catch (_) { text("multi-etf-period","比較データ待ち"); }
       try {
         const shadowRows = typeof historyText === "string"
           ? historyText.split(/\r?\n/).filter(row => row.startsWith("PAPER_SHADOW_V1,"))
