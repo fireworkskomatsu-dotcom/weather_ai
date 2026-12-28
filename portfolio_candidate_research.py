@@ -36,7 +36,7 @@ def run(data, end, history_path=paper.HISTORY):
         raise RuntimeError("Portfolio registration deadline passed")
     results = []
     for candidate in grid:
-        result = multi.simulate(data, end, ASSETS, START, True, **candidate)
+        result = multi.simulate(data, end, ASSETS, START, True, use_gateway=True, **candidate)
         results.append({"candidate": candidate, "results": result})
     report = {"registry_sha256": digest, "registry": registry,
               "as_of": end, "real_money": False, "official_eligible": False,
