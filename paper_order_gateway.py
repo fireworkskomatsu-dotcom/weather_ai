@@ -28,9 +28,14 @@ class PaperGateway:
         holdings = {}
         for order in self.orders.values():
             symbol, side, quantity, _ = order["request"]
+            if symbol not in LOTS or side not in {"BUY", "SELL"} or quantity <= 0:
+                return False
             sign = 1 if side == "BUY" else -1
             filled = sum(q for q, _ in order["fills"].values())
-            if filled + order["remaining"] != quantity:
+            if (filled + order["remaining"] != quantity or order["remaining"] < 0
+                    or any(q <= 0 or price <= 0 for q,price in order["fills"].values())
+                    or order["status"] not in {"OPEN", "FILLED", "CANCELLED"}
+                    or (order["status"] == "FILLED") != (order["remaining"] == 0)):
                 return False
             for q, price in order["fills"].values():
                 cash -= sign * q * price
