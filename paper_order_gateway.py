@@ -27,7 +27,7 @@ class PaperGateway:
         cash = self.initial_cash
         holdings = {}
         for order in self.orders.values():
-            symbol, side, quantity, _ = order["request"]
+            symbol, side, quantity, limit = order["request"]
             if symbol not in LOTS or side not in {"BUY", "SELL"} or quantity <= 0:
                 return False
             sign = 1 if side == "BUY" else -1
@@ -38,6 +38,8 @@ class PaperGateway:
                     or (order["status"] == "FILLED") != (order["remaining"] == 0)):
                 return False
             for q, price in order["fills"].values():
+                if (side == "BUY" and price > limit) or (side == "SELL" and price < limit):
+                    return False
                 cash -= sign * q * price
                 holdings[symbol] = holdings.get(symbol, 0) + sign * q
         return (cash == self.cash
