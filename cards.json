@@ -17,23 +17,23 @@
   },
   {
     "name": "NASDAQ 100 ETF (QQQ)",
-    "price": 678.13,
-    "change": 0.02,
-    "ma25": 654.01,
+    "price": 677.8,
+    "change": -0.03,
+    "ma25": 654.0,
     "ma200": 688.96,
-    "rsi": 63.3
+    "rsi": 63.2
   },
   {
     "name": "米国半導体 ETF (SOXX)",
-    "price": 141.59,
-    "change": -4.02,
+    "price": 141.65,
+    "change": -3.98,
     "ma25": 137.23,
     "ma200": 163.54,
-    "rsi": 58.8
+    "rsi": 58.9
   },
   {
     "name": "VIX",
-    "price": 15.72,
+    "price": 15.65,
     "change": "-",
     "ma25": "-",
     "ma200": "-",
@@ -41,16 +41,16 @@
   },
   {
     "name": "USDJPY",
-    "price": 162.6,
-    "change": 0.56,
+    "price": 162.65,
+    "change": 0.59,
     "ma25": "-",
     "ma200": "-",
     "rsi": "-"
   },
   {
     "name": "BTC",
-    "price": 48496.9,
-    "change": -1.4,
+    "price": 48673.59,
+    "change": -1.04,
     "ma25": "-",
     "ma200": "-",
     "rsi": "-"
