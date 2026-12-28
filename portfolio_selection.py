@@ -85,6 +85,9 @@ def independent_validation(report, previous, data, simulator, assets, today):
     passed = (mature and result.get("ledger_reconciled") is True
               and beats_reference(result) and stable_blocks(result)
               and result["max_drawdown_pct"] <= MAX_DRAWDOWN)
+    early_rejection = (result["max_drawdown_pct"] > MAX_DRAWDOWN
+                       or result.get("ledger_reconciled") is not True)
     return {"locked": locked, "result": result, "evaluated_as_of": report["as_of"],
-            "status": "RESEARCH_PASS" if passed else "RESEARCH_REJECTED" if mature else "ACCUMULATING",
+            "status": "RESEARCH_PASS" if passed else "RESEARCH_REJECTED" if mature or early_rejection else "ACCUMULATING",
+            "early_rejection": early_rejection,
             "automatic_promotion": False, "real_money": False}
