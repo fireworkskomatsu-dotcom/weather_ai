@@ -75,6 +75,7 @@ def simulate(data, end, assets=ASSETS, start=START, integer_lots=False,
         wins = losses = days = 0
         gateway = PaperGateway(cash=int(paper.INITIAL_CASH)*100) if use_gateway else None
         execution_count = 0
+        completed_positions = 0
         turnover_yen = 0.0
         modeled_cost_yen = 0.0
         invested_sessions = 0
@@ -111,6 +112,8 @@ def simulate(data, end, assets=ASSETS, start=START, integer_lots=False,
                 desired = {c: int(q / lots[c]) * lots[c] for c, q in desired.items()}
             for c in sorted(assets, key=lambda c: desired[c] - holdings[c]):
                 delta = desired[c] - holdings[c]
+                if holdings[c] > 0 and desired[c] == 0:
+                    completed_positions += 1
                 turnover_yen += abs(delta) * opened.iloc[i][c]
                 if gateway is not None and delta:
                     side = "BUY" if delta > 0 else "SELL"
@@ -144,6 +147,7 @@ def simulate(data, end, assets=ASSETS, start=START, integer_lots=False,
                          "max_drawdown_pct": round(drawdown, 4)}
         results[name].update({
             "turnover_yen": round(turnover_yen, 2),
+            "completed_positions": completed_positions,
             "modeled_execution_cost_yen": round(modeled_cost_yen, 2),
             "positive_monthlike_blocks": sum(
                 math.prod(1+r for r in daily_returns[i:i+20]) > 1
