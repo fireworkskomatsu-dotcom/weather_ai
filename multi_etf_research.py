@@ -83,6 +83,7 @@ def simulate(data, end, assets=ASSETS, start=START, integer_lots=False,
         modeled_cost_yen = 0.0
         invested_sessions = 0
         exposure_sum = 0.0
+        maximum_exposure_pct = 0.0
         regime_sessions = {"normal": 0, "defensive": 0}
         first_open = None
         first_prices = None
@@ -144,6 +145,7 @@ def simulate(data, end, assets=ASSETS, start=START, integer_lots=False,
             value = cash + sum(holdings[c] * close.iloc[i][c] for c in assets)
             invested_sessions += any(q > 0 for q in holdings.values())
             exposure_sum += 100 * (value - cash) / value if value > 0 else 0
+            maximum_exposure_pct = max(maximum_exposure_pct, 100*(value-cash)/value if value > 0 else 0)
             wins += value > previous + 0.005
             losses += value < previous - 0.005
             daily_returns.append(value / previous - 1)
@@ -170,6 +172,7 @@ def simulate(data, end, assets=ASSETS, start=START, integer_lots=False,
             "invested_sessions": invested_sessions,
             "invested_session_pct": round(100*invested_sessions/days, 2) if days else None,
             "average_exposure_pct": round(exposure_sum/days, 2) if days else None,
+            "maximum_marked_exposure_pct": round(maximum_exposure_pct, 2) if days else None,
             "cash_return_pct": 0.0,
             "buy_hold_1321_pct": round(100*(float(close.iloc[-1][assets[0]])/first_open-1),4) if first_open else None,
             "fixed_30pct_equal_weight_pct": (
