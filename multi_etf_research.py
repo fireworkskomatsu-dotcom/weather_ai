@@ -56,11 +56,13 @@ def simulate(data, end, assets=ASSETS, start=START, integer_lots=False,
         exposure_sum = 0.0
         regime_sessions = {"normal": 0, "defensive": 0}
         first_open = None
+        first_prices = None
         for i in range(max(window,60) if adaptive else window, len(close)):
             if close.index[i] < start:
                 continue
             if first_open is None:
                 first_open = float(opened.iloc[i][assets[0]])
+                first_prices = opened.iloc[i]
             active_window, active_cap, active_count = window, max_weight, top_n
             if adaptive:
                 target = close[assets[0]].iloc[i-60:i]
@@ -116,6 +118,10 @@ def simulate(data, end, assets=ASSETS, start=START, integer_lots=False,
             "average_exposure_pct": round(exposure_sum/days, 2) if days else None,
             "cash_return_pct": 0.0,
             "buy_hold_1321_pct": round(100*(float(close.iloc[-1][assets[0]])/first_open-1),4) if first_open else None,
+            "fixed_30pct_equal_weight_pct": (
+                round(30 * float((close.iloc[-1] / first_prices - 1).mean()),4)
+                if first_prices is not None else None
+            ),
         })
         if gateway is not None:
             if not gateway.reconcile():
