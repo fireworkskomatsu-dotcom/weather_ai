@@ -38,7 +38,9 @@ def simulate(data, end, assets=ASSETS, start=START, integer_lots=False,
         raise ValueError("Incomplete prospective ETF sessions")
     common = close.dropna().index.intersection(opened.dropna().index)
     close, opened = close.loc[common], opened.loc[common]
-    if not ((close > 0).all().all() and (opened > 0).all().all()):
+    if not (close.applymap(math.isfinite).all().all()
+            and opened.applymap(math.isfinite).all().all()
+            and (close > 0).all().all() and (opened > 0).all().all()):
         raise ValueError("Invalid ETF price")
     results = {}
     for name, universe in (("1321_only", assets[:1]), ("multi_etf", assets)):
