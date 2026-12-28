@@ -77,6 +77,7 @@ def simulate(data, end, assets=ASSETS, start=START, integer_lots=False,
         execution_count = 0
         completed_positions = 0
         profitable_positions = 0
+        loss_streak = maximum_loss_streak = 0
         position_cashflows = {c: 0.0 for c in assets}
         turnover_yen = 0.0
         modeled_cost_yen = 0.0
@@ -136,6 +137,8 @@ def simulate(data, end, assets=ASSETS, start=START, integer_lots=False,
                 position_cashflows[c] += cash - cash_before
                 if holdings[c] > 0 and desired[c] == 0:
                     profitable_positions += position_cashflows[c] > 0.005
+                    loss_streak = loss_streak + 1 if position_cashflows[c] < -0.005 else 0
+                    maximum_loss_streak = max(maximum_loss_streak, loss_streak)
                     position_cashflows[c] = 0.0
                 holdings[c] = desired[c]
             value = cash + sum(holdings[c] * close.iloc[i][c] for c in assets)
@@ -156,6 +159,7 @@ def simulate(data, end, assets=ASSETS, start=START, integer_lots=False,
             "turnover_yen": round(turnover_yen, 2),
             "completed_positions": completed_positions,
             "profitable_completed_positions": profitable_positions,
+            "maximum_position_loss_streak": maximum_loss_streak,
             "position_win_rate_pct": round(100*profitable_positions/completed_positions,2) if completed_positions else None,
             "modeled_execution_cost_yen": round(modeled_cost_yen, 2),
             "positive_monthlike_blocks": sum(
