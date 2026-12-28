@@ -90,7 +90,10 @@ def simulate(data, end, assets=ASSETS, start=START, integer_lots=False,
                          "daily_win_rate_pct": round(100*wins/(wins+losses), 2) if wins+losses else None,
                          "max_drawdown_pct": round(drawdown, 4)}
         if gateway is not None:
+            if not gateway.reconcile():
+                raise RuntimeError("Offline portfolio ledger mismatch")
             results[name].update({"execution_count": execution_count,
+                                  "ledger_reconciled": True,
                                   "cash_yen": round(cash, 2),
                                   "holdings": {c: int(q) for c,q in holdings.items()},
                                   "execution_mode": "OFFLINE_PAPER_GATEWAY"})

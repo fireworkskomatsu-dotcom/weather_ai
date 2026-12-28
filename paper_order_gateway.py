@@ -1,4 +1,5 @@
 """Offline order lifecycle simulator. No broker transport or credentials."""
+from __future__ import annotations
 from dataclasses import dataclass, field
 from copy import deepcopy
 import json
@@ -16,6 +17,27 @@ class PaperGateway:
     holdings: dict = field(default_factory=dict)
     orders: dict = field(default_factory=dict)
     stopped: bool = False
+    initial_cash: int | None = None
+
+    def __post_init__(self):
+        if self.initial_cash is None:
+            self.initial_cash = self.cash
+
+    def reconcile(self):
+        cash = self.initial_cash
+        holdings = {}
+        for order in self.orders.values():
+            symbol, side, quantity, _ = order["request"]
+            sign = 1 if side == "BUY" else -1
+            filled = sum(q for q, _ in order["fills"].values())
+            if filled + order["remaining"] != quantity:
+                return False
+            for q, price in order["fills"].values():
+                cash -= sign * q * price
+                holdings[symbol] = holdings.get(symbol, 0) + sign * q
+        return (cash == self.cash
+                and {k:v for k,v in holdings.items() if v} ==
+                    {k:v for k,v in self.holdings.items() if v})
 
     def submit(self, order_id, symbol, side, quantity, limit_yen):
         if order_id in self.orders:
@@ -76,6 +98,7 @@ class PaperGateway:
         path = Path(path)
         payload = {"cash": self.cash, "holdings": self.holdings,
                    "orders": self.orders, "stopped": self.stopped,
+                   "initial_cash": self.initial_cash,
                    "real_money": False}
         fd, name = tempfile.mkstemp(dir=path.parent, prefix=".paper-order-")
         try:
@@ -94,7 +117,8 @@ class PaperGateway:
         if payload.get("real_money") is not False:
             raise ValueError("Invalid paper checkpoint")
         gateway = cls(cash=payload["cash"], holdings=payload["holdings"],
-                      orders=payload["orders"], stopped=payload["stopped"])
+                      orders=payload["orders"], stopped=payload["stopped"],
+                      initial_cash=payload.get("initial_cash"))
         for order in gateway.orders.values():
             order["request"] = tuple(order["request"])
             order["fills"] = {k: tuple(v) for k, v in order["fills"].items()}
@@ -102,4 +126,6 @@ class PaperGateway:
                 raise ValueError("Order quantity mismatch")
         if gateway.cash < 0 or any(q < 0 for q in gateway.holdings.values()):
             raise ValueError("Invalid paper balance")
+        if payload.get("initial_cash") is not None and not gateway.reconcile():
+            raise ValueError("Paper ledger reconciliation failed")
         return gateway
