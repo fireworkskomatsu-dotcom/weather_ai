@@ -116,6 +116,11 @@ def simulate(data, end, assets=ASSETS, start=START, integer_lots=False,
             if integer_lots:
                 lots = {"13210": 10, "13060": 10, "14750": 10, "25580": 1, "15400": 1}
                 desired = {c: int(q / lots[c]) * lots[c] for c, q in desired.items()}
+            projected = sum(desired[c] * opened.iloc[i][c] for c in assets)
+            if projected > equity * 0.30 + 0.000001 or any(
+                desired[c] * opened.iloc[i][c] > equity * active_cap + 0.000001 for c in assets
+            ):
+                raise RuntimeError("Portfolio target exceeds allocation limits")
             for c in sorted(assets, key=lambda c: desired[c] - holdings[c]):
                 delta = desired[c] - holdings[c]
                 if holdings[c] > 0 and desired[c] == 0:
