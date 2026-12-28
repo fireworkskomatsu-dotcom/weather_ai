@@ -22,6 +22,8 @@ def stable_blocks(result):
 
 def shortlist(report):
     rows = []
+    evaluated = 0
+    failed_checks = {}
     for candidate in report["candidates"]:
         for universe, result in candidate["results"].items():
             checks = {
@@ -33,6 +35,10 @@ def shortlist(report):
                 "stable_blocks": stable_blocks(result),
                 "drawdown": 0 <= result["max_drawdown_pct"] <= MAX_DRAWDOWN,
             }
+            evaluated += 1
+            for name, passed in checks.items():
+                if not passed:
+                    failed_checks[name] = failed_checks.get(name, 0) + 1
             if all(checks.values()):
                 rows.append({
                     "candidate": candidate["candidate"], "universe": universe,
@@ -43,6 +49,7 @@ def shortlist(report):
     rows.sort(key=lambda row: (-row["score"], row["max_drawdown_pct"],
                                row["universe"], str(row["candidate"])))
     return {"status": "RESEARCH_SHORTLIST" if rows else "INSUFFICIENT_EVIDENCE",
+            "evaluated_count": evaluated, "failed_check_counts": failed_checks,
             "eligible_count": len(rows), "leader": rows[0] if rows else None,
             "minimum_sessions": MIN_SESSIONS, "minimum_executions": MIN_EXECUTIONS,
             "maximum_drawdown_pct": MAX_DRAWDOWN,
