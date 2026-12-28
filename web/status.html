@@ -141,6 +141,7 @@
       <p id="portfolio-selection-summary" class="meta">戦略選別を確認中</p>
       <p id="portfolio-health" class="meta">研究処理状態を確認中</p>
       <p id="portfolio-audit" class="meta">仮想口座の照合状態を確認中</p>
+      <p id="allocation-summary" class="meta">資金配分研究を確認中</p>
       <div style="overflow-x:auto"><table style="width:100%;text-align:left">
         <thead><tr><th>仮想戦略</th><th>日次勝率</th><th>決済勝率</th><th>決済数</th><th>収益率</th><th>最大下落率</th></tr></thead>
         <tbody id="multi-etf-results"><tr><td colspan="6">集計待ち</td></tr></tbody>
@@ -350,6 +351,11 @@
       const strategyWeight = value(9);
       const weatherText = value(10);
       const historyText = value(11);
+      try {
+        const row = historyText.split(/\r?\n/).reverse().find(r=>r.startsWith("ALLOCATION_RESULTS_V1,")).split(",");
+        const allocation = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(row[3].replace(/-/g,"+").replace(/_/g,"/")),c=>c.charCodeAt(0))));
+        text("allocation-summary", `1321資金配分研究：${allocation.results.length}候補 ／ ${allocation.results[0]?.result?.sessions || 0}取引日`);
+      } catch (_) { text("allocation-summary","資金配分研究：集計待ち"); }
       try {
         const row = historyText.split(/\r?\n/).reverse().find(r=>r.startsWith("MULTI_ETF_HEALTH_V1,")).split(",");
         const health = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(row[3].replace(/-/g,"+").replace(/_/g,"/")),c=>c.charCodeAt(0))));
