@@ -53,6 +53,7 @@ def shortlist(report):
     return {"status": "RESEARCH_SHORTLIST" if rows else "INSUFFICIENT_EVIDENCE",
             "evaluated_count": evaluated, "failed_check_counts": failed_checks,
             "eligible_count": len(rows), "leader": rows[0] if rows else None,
+            "eligible_ranking": rows,
             "minimum_sessions": MIN_SESSIONS, "minimum_executions": MIN_EXECUTIONS,
             "minimum_completed_positions": MIN_COMPLETED_POSITIONS,
             "maximum_drawdown_pct": MAX_DRAWDOWN,
