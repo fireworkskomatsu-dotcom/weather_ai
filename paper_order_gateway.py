@@ -1,5 +1,10 @@
 """Offline order lifecycle simulator. No broker transport or credentials."""
 from dataclasses import dataclass, field
+from copy import deepcopy
+import json
+import os
+import tempfile
+from pathlib import Path
 
 
 LOTS = {"1321": 10, "1306": 10, "1475": 10, "2558": 1, "1540": 1}
@@ -17,7 +22,7 @@ class PaperGateway:
             old = self.orders[order_id]
             if old["request"] != (symbol, side, quantity, limit_yen):
                 raise ValueError("Conflicting order ID")
-            return old.copy()
+            return deepcopy(old)
         if self.stopped:
             raise ValueError("Paper gateway stopped")
         if (symbol not in LOTS or side not in {"BUY", "SELL"}
@@ -34,7 +39,7 @@ class PaperGateway:
             raise ValueError("Insufficient available holdings")
         self.orders[order_id] = {"request": (symbol, side, quantity, limit_yen),
                                  "remaining": quantity, "status": "OPEN", "fills": {}}
-        return self.orders[order_id].copy()
+        return deepcopy(self.orders[order_id])
 
     def fill(self, order_id, fill_id, quantity, price_yen):
         order = self.orders[order_id]
@@ -65,3 +70,36 @@ class PaperGateway:
         self.stopped = True
         for order_id in self.orders:
             self.cancel(order_id)
+
+    def save(self, path):
+        """Atomically save an offline simulation checkpoint."""
+        path = Path(path)
+        payload = {"cash": self.cash, "holdings": self.holdings,
+                   "orders": self.orders, "stopped": self.stopped,
+                   "real_money": False}
+        fd, name = tempfile.mkstemp(dir=path.parent, prefix=".paper-order-")
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as stream:
+                json.dump(payload, stream, allow_nan=False)
+                stream.flush()
+                os.fsync(stream.fileno())
+            os.replace(name, path)
+        finally:
+            if os.path.exists(name):
+                os.unlink(name)
+
+    @classmethod
+    def load(cls, path):
+        payload = json.loads(Path(path).read_text(encoding="utf-8"))
+        if payload.get("real_money") is not False:
+            raise ValueError("Invalid paper checkpoint")
+        gateway = cls(cash=payload["cash"], holdings=payload["holdings"],
+                      orders=payload["orders"], stopped=payload["stopped"])
+        for order in gateway.orders.values():
+            order["request"] = tuple(order["request"])
+            order["fills"] = {k: tuple(v) for k, v in order["fills"].items()}
+            if order["remaining"] != order["request"][2] - sum(v[0] for v in order["fills"].values()):
+                raise ValueError("Order quantity mismatch")
+        if gateway.cash < 0 or any(q < 0 for q in gateway.holdings.values()):
+            raise ValueError("Invalid paper balance")
+        return gateway
