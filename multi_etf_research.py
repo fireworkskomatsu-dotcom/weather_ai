@@ -76,6 +76,8 @@ def simulate(data, end, assets=ASSETS, start=START, integer_lots=False,
         gateway = PaperGateway(cash=int(paper.INITIAL_CASH)*100) if use_gateway else None
         execution_count = 0
         completed_positions = 0
+        profitable_positions = 0
+        position_cashflows = {c: 0.0 for c in assets}
         turnover_yen = 0.0
         modeled_cost_yen = 0.0
         invested_sessions = 0
@@ -114,6 +116,7 @@ def simulate(data, end, assets=ASSETS, start=START, integer_lots=False,
                 delta = desired[c] - holdings[c]
                 if holdings[c] > 0 and desired[c] == 0:
                     completed_positions += 1
+                cash_before = cash
                 turnover_yen += abs(delta) * opened.iloc[i][c]
                 if gateway is not None and delta:
                     side = "BUY" if delta > 0 else "SELL"
@@ -130,6 +133,10 @@ def simulate(data, end, assets=ASSETS, start=START, integer_lots=False,
                 elif gateway is None:
                     modeled_cost_yen += abs(delta) * opened.iloc[i][c] * COST
                     cash -= delta * opened.iloc[i][c] + abs(delta) * opened.iloc[i][c] * COST
+                position_cashflows[c] += cash - cash_before
+                if holdings[c] > 0 and desired[c] == 0:
+                    profitable_positions += position_cashflows[c] > 0.005
+                    position_cashflows[c] = 0.0
                 holdings[c] = desired[c]
             value = cash + sum(holdings[c] * close.iloc[i][c] for c in assets)
             invested_sessions += any(q > 0 for q in holdings.values())
@@ -148,6 +155,8 @@ def simulate(data, end, assets=ASSETS, start=START, integer_lots=False,
         results[name].update({
             "turnover_yen": round(turnover_yen, 2),
             "completed_positions": completed_positions,
+            "profitable_completed_positions": profitable_positions,
+            "position_win_rate_pct": round(100*profitable_positions/completed_positions,2) if completed_positions else None,
             "modeled_execution_cost_yen": round(modeled_cost_yen, 2),
             "positive_monthlike_blocks": sum(
                 math.prod(1+r for r in daily_returns[i:i+20]) > 1
