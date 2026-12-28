@@ -58,6 +58,8 @@ class PaperGateway:
                     {k:v for k,v in self.holdings.items() if v})
 
     def submit(self, order_id, symbol, side, quantity, limit_yen):
+        if not isinstance(order_id, str) or not order_id.strip():
+            raise ValueError("Missing paper order identifier")
         if order_id in self.orders:
             old = self.orders[order_id]
             if old["request"] != (symbol, side, quantity, limit_yen):
@@ -82,6 +84,8 @@ class PaperGateway:
         return deepcopy(self.orders[order_id])
 
     def fill(self, order_id, fill_id, quantity, price_yen):
+        if not isinstance(fill_id, str) or not fill_id.strip():
+            raise ValueError("Missing paper fill identifier")
         order = self.orders[order_id]
         if fill_id in order["fills"]:
             if order["fills"][fill_id] != (quantity, price_yen):
