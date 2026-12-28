@@ -87,7 +87,11 @@ def independent_validation(report, previous, data, simulator, assets, today):
               and result["max_drawdown_pct"] <= MAX_DRAWDOWN)
     early_rejection = (result["max_drawdown_pct"] > MAX_DRAWDOWN
                        or result.get("ledger_reconciled") is not True)
+    rejection_reason = ("DRAWDOWN_LIMIT" if result["max_drawdown_pct"] > MAX_DRAWDOWN
+                        else "LEDGER_MISMATCH" if result.get("ledger_reconciled") is not True
+                        else "PERFORMANCE_GATE" if mature and not passed else None)
     return {"locked": locked, "result": result, "evaluated_as_of": report["as_of"],
             "status": "RESEARCH_PASS" if passed else "RESEARCH_REJECTED" if mature or early_rejection else "ACCUMULATING",
             "early_rejection": early_rejection,
+            "rejection_reason": rejection_reason,
             "automatic_promotion": False, "real_money": False}
