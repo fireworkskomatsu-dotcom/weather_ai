@@ -38,6 +38,9 @@ def simulate(data, end, assets=ASSETS, start=START, integer_lots=False,
         raise ValueError("Incomplete prospective ETF sessions")
     common = close.dropna().index.intersection(opened.dropna().index)
     close, opened = close.loc[common], opened.loc[common]
+    required_warmup = max(window, 60) if adaptive else window
+    if len(close.loc[close.index < start]) < required_warmup and len(close.loc[start:]):
+        raise ValueError("Insufficient pre-registration warmup history")
     if not (close.applymap(math.isfinite).all().all()
             and opened.applymap(math.isfinite).all().all()
             and (close > 0).all().all() and (opened > 0).all().all()):
