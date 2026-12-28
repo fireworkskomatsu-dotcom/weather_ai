@@ -47,3 +47,35 @@ def run(history_path=paper.HISTORY):
             [KIND, START, now.isoformat(), paper.encode_payload(report)]
         )
     return report
+
+
+def evaluate_registered(prices_path=paper.PRICES, history_path=paper.HISTORY):
+    import pandas as pd
+    import multi_etf_research as multi
+    registration = run(history_path)
+    data = pd.read_csv(prices_path, dtype={"Code": str})
+    now = datetime.now(ZoneInfo("Asia/Tokyo"))
+    today = now.date().isoformat()
+    dates = data.loc[data.Code == "13210", "Date"]
+    completed = dates[dates <= today] if now.hour >= 16 else dates[dates < today]
+    if completed.empty:
+        return None
+    end = str(completed.max())
+    kind = "ALLOCATION_RESULTS_V1"
+    old = [r for r in paper.read_history(history_path) if len(r)>=4 and r[0]==kind]
+    if old and end < old[-1][1]:
+        raise RuntimeError("Allocation evaluation date regressed")
+    results = []
+    for candidate in registration["candidates"]:
+        value = multi.simulate(data,end,("13210",),START,True,
+                               window=candidate["window"],max_weight=candidate["allocation"],
+                               use_gateway=True)["1321_only"]
+        results.append({"candidate": candidate, "result": value})
+    report = {"registry_sha256": registration["registry_sha256"], "start": START,
+              "as_of": end, "results": results, "real_money": False,
+              "official_eligible": False}
+    if old and paper.decode_payload(old[-1][3]) == report:
+        return report
+    with Path(history_path).open("a",encoding="utf-8",newline="") as stream:
+        csv.writer(stream,lineterminator="\n").writerow([kind,end,now.isoformat(),paper.encode_payload(report)])
+    return report
