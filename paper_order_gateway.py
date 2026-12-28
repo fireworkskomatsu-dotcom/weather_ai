@@ -87,6 +87,15 @@ class PaperGateway:
         order = self.orders[order_id]
         if order["status"] == "OPEN":
             order["status"] = "CANCELLED"
+        return self.response(order_id)
+
+    def response(self, order_id):
+        order = self.orders[order_id]
+        return {"order_id": order_id, "status": order["status"],
+                "requested_quantity": order["request"][2],
+                "filled_quantity": sum(q for q, _ in order["fills"].values()),
+                "remaining_quantity": order["remaining"],
+                "real_money": False}
 
     def stop(self):
         self.stopped = True
