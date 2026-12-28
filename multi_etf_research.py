@@ -50,6 +50,7 @@ def simulate(data, end, assets=ASSETS, start=START, integer_lots=False,
         wins = losses = days = 0
         gateway = PaperGateway(cash=int(paper.INITIAL_CASH)*100) if use_gateway else None
         execution_count = 0
+        regime_sessions = {"normal": 0, "defensive": 0}
         for i in range(max(window,60) if adaptive else window, len(close)):
             if close.index[i] < start:
                 continue
@@ -59,8 +60,10 @@ def simulate(data, end, assets=ASSETS, start=START, integer_lots=False,
                 volatility = target.pct_change().dropna().std() * math.sqrt(252)
                 if volatility > 0.30 or target.iloc[-1] < target.mean():
                     active_window, active_cap, active_count = 60, 0.05, 2
+                    regime_sessions["defensive"] += 1
                 else:
                     active_window, active_cap, active_count = 20, 0.15, 2
+                    regime_sessions["normal"] += 1
             momentum = close.iloc[i-1] / close.iloc[i-active_window] - 1
             eligible = sorted((c for c in universe if momentum[c] > 0),
                               key=lambda c: (-momentum[c], c))
@@ -106,6 +109,8 @@ def simulate(data, end, assets=ASSETS, start=START, integer_lots=False,
                                   "cash_yen": round(cash, 2),
                                   "holdings": {c: int(q) for c,q in holdings.items()},
                                   "execution_mode": "OFFLINE_PAPER_GATEWAY"})
+        if adaptive:
+            results[name]["regime_sessions"] = regime_sessions
     return results
 
 
